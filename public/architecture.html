@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Technical Architecture — Standup Stick</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --warm-canvas: #fffbf5;
+        --warm-surface: #ffffff;
+        --warm-surface-soft: #fff6ec;
+        --warm-ink: #1f1d2b;
+        --warm-muted: #575266;
+        --warm-border: #eae0d5;
+
+        --coral-primary: #c93b3b;
+        --coral-hover: #b02e2e;
+        --coral-pastel: #ffe4e1;
+        --coral-border: #fda4af;
+
+        --mint-pastel: #d1fae5;
+        --mint-border: #6ee7b7;
+        --mint-ink: #065f46;
+
+        --lavender-pastel: #ede9fe;
+        --lavender-border: #c4b5fd;
+        --lavender-ink: #5b21b6;
+
+        --peach-pastel: #ffedd5;
+        --peach-border: #fdba74;
+        --peach-ink: #9a3412;
+
+        --sky-pastel: #e0f2fe;
+        --sky-border: #7dd3fc;
+        --sky-ink: #075985;
+
+        --butter-pastel: #fef3c7;
+        --butter-border: #fcd34d;
+        --butter-ink: #92400e;
+
+        --status-ready: #10b981;
+        --font-headline: 'Fredoka', sans-serif;
+        --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        --font-mono: 'Source Code Pro', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background-color: var(--warm-canvas);
+        color: var(--warm-ink);
+        font-family: var(--font-body);
+        font-size: 15px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      ::selection {
+        background-color: var(--coral-pastel);
+        color: var(--coral-primary);
+      }
+
+      .material-symbols-outlined {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        vertical-align: middle;
+        font-size: 18px;
+      }
+
+      .page-shell {
+        max-width: 58rem;
+        margin-inline: auto;
+        padding: 32px 24px 64px;
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+      }
+
+      /* Header */
+      .doc-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--warm-border);
+      }
+
+      .brand-group {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .brand-badge {
+        width: 44px;
+        height: 44px;
+        border-radius: 9999px;
+        background-color: var(--coral-pastel);
+        border: 2px solid var(--coral-border);
+        color: var(--coral-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .brand-badge .material-symbols-outlined {
+        font-size: 22px;
+      }
+
+      .doc-eyebrow {
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--coral-primary);
+        margin: 0;
+      }
+
+      .doc-title {
+        font-family: var(--font-headline);
+        font-size: 28px;
+        line-height: 1.2;
+        font-weight: 600;
+        margin: 2px 0 0;
+      }
+
+      .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        text-decoration: none;
+        border-radius: 9999px;
+        background-color: var(--warm-surface);
+        border: 2px solid var(--warm-border);
+        padding: 8px 16px;
+        color: var(--warm-ink);
+        font-size: 13px;
+        font-weight: 700;
+        transition:
+          transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1),
+          border-color 150ms ease;
+      }
+
+      .back-link:hover {
+        transform: translateY(-2px);
+        border-color: var(--coral-border);
+      }
+
+      /* Executive Summary Card */
+      .summary-card {
+        border-radius: 28px;
+        background-color: var(--warm-surface);
+        border: 2px solid var(--coral-border);
+        padding: 32px;
+        box-shadow: 0 6px 0 0 var(--coral-pastel);
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .summary-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .summary-card h2 {
+        margin: 0;
+        font-family: var(--font-headline);
+        font-size: 26px;
+        line-height: 1.25;
+        font-weight: 600;
+      }
+
+      .pill-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 9999px;
+        padding: 4px 12px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .pill-mint {
+        background-color: var(--mint-pastel);
+        border: 1px solid var(--mint-border);
+        color: var(--mint-ink);
+      }
+
+      .pill-sky {
+        background-color: var(--sky-pastel);
+        border: 1px solid var(--sky-border);
+        color: var(--sky-ink);
+      }
+
+      .pill-lavender {
+        background-color: var(--lavender-pastel);
+        border: 1px solid var(--lavender-border);
+        color: var(--lavender-ink);
+      }
+
+      .pill-peach {
+        background-color: var(--peach-pastel);
+        border: 1px solid var(--peach-border);
+        color: var(--peach-ink);
+      }
+
+      .pill-butter {
+        background-color: var(--butter-pastel);
+        border: 1px solid var(--butter-border);
+        color: var(--butter-ink);
+      }
+
+      .summary-lead {
+        margin: 0;
+        font-size: 16px;
+        line-height: 1.65;
+        color: var(--warm-ink);
+      }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .summary-tile {
+        border-radius: 20px;
+        padding: 16px 18px;
+        border: 2px solid var(--warm-border);
+        background-color: var(--warm-surface-soft);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .summary-tile.mint {
+        background-color: var(--mint-pastel);
+        border-color: var(--mint-border);
+      }
+
+      .summary-tile.sky {
+        background-color: var(--sky-pastel);
+        border-color: var(--sky-border);
+      }
+
+      .summary-tile.lavender {
+        background-color: var(--lavender-pastel);
+        border-color: var(--lavender-border);
+      }
+
+      .summary-tile.peach {
+        background-color: var(--peach-pastel);
+        border-color: var(--peach-border);
+      }
+
+      .summary-tile h3 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .summary-tile p {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--warm-ink);
+      }
+
+      /* Table of Contents */
+      .toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .toc a {
+        text-decoration: none;
+        border-radius: 9999px;
+        background-color: var(--warm-surface);
+        border: 1px solid var(--warm-border);
+        padding: 6px 14px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--warm-muted);
+        transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+      }
+
+      .toc a:hover {
+        background-color: var(--lavender-pastel);
+        border-color: var(--lavender-border);
+        color: var(--lavender-ink);
+      }
+
+      /* Content Sections */
+      .arch-section {
+        border-radius: 24px;
+        background-color: var(--warm-surface);
+        border: 2px solid var(--warm-border);
+        padding: 28px 30px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .section-heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .section-num {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 600;
+        padding: 2px 10px;
+        border-radius: 9999px;
+        background-color: var(--lavender-pastel);
+        border: 1px solid var(--lavender-border);
+        color: var(--lavender-ink);
+      }
+
+      .arch-section h2 {
+        margin: 0;
+        font-family: var(--font-headline);
+        font-size: 22px;
+        line-height: 1.3;
+        font-weight: 600;
+      }
+
+      .arch-section h3 {
+        margin: 8px 0 0;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--warm-ink);
+      }
+
+      .arch-section p {
+        margin: 0;
+        color: var(--warm-ink);
+      }
+
+      .arch-section ul {
+        margin: 0;
+        padding-left: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .arch-section li {
+        color: var(--warm-ink);
+      }
+
+      code {
+        font-family: var(--font-mono);
+        font-size: 13px;
+        font-weight: 600;
+        background-color: var(--warm-surface-soft);
+        border: 1px solid var(--warm-border);
+        border-radius: 6px;
+        padding: 1px 6px;
+        color: var(--warm-ink);
+      }
+
+      pre {
+        margin: 0;
+        padding: 16px 18px;
+        border-radius: 16px;
+        background-color: #1f1d2b;
+        color: #fffbf5;
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        line-height: 1.6;
+        overflow-x: auto;
+      }
+
+      pre code {
+        background: transparent;
+        border: 0;
+        padding: 0;
+        color: inherit;
+        font-weight: 500;
+      }
+
+      /* Spec Table */
+      .spec-table-wrap {
+        overflow-x: auto;
+        border-radius: 16px;
+        border: 1px solid var(--warm-border);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+      }
+
+      th,
+      td {
+        text-align: left;
+        padding: 11px 14px;
+        border-bottom: 1px solid var(--warm-border);
+        vertical-align: top;
+      }
+
+      th {
+        background-color: var(--warm-surface-soft);
+        font-weight: 700;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--warm-muted);
+      }
+
+      tr:last-child td {
+        border-bottom: 0;
+      }
+
+      /* Diagram Box */
+      .diagram-box {
+        border-radius: 20px;
+        background-color: var(--warm-surface-soft);
+        border: 1px solid var(--warm-border);
+        padding: 20px;
+        overflow-x: auto;
+      }
+
+      .diagram-box pre {
+        background-color: #1f1d2b;
+        margin: 0;
+      }
+
+      /* Callout */
+      .callout {
+        border-radius: 16px;
+        padding: 14px 18px;
+        border: 2px solid var(--butter-border);
+        background-color: var(--butter-pastel);
+        color: var(--butter-ink);
+        font-size: 13.5px;
+      }
+
+      .callout strong {
+        color: var(--warm-ink);
+      }
+
+      .doc-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-top: 20px;
+        border-top: 1px solid var(--warm-border);
+        font-size: 12.5px;
+        color: var(--warm-muted);
+      }
+
+      @media (max-width: 720px) {
+        .page-shell {
+          padding: 20px 16px 48px;
+        }
+
+        .summary-card,
+        .arch-section {
+          padding: 20px;
+        }
+
+        .summary-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="doc-header">
+        <div class="brand-group">
+          <div class="brand-badge" aria-hidden="true">
+            <span class="material-symbols-outlined">graphic_eq</span>
+          </div>
+          <div>
+            <p class="doc-eyebrow">Standup Stick · Technical Architecture</p>
+            <h1 class="doc-title">Zero-Server End-to-End Encrypted Sync</h1>
+          </div>
+        </div>
+
+        <a href="./" class="back-link">
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+          <span>Back to Standup Stick</span>
+        </a>
+      </header>
+
+      <!-- Executive Summary -->
+      <section class="summary-card" aria-labelledby="summary-heading">
+        <div class="summary-header">
+          <h2 id="summary-heading">Executive Summary</h2>
+          <span class="pill-badge pill-mint">Zero backend · Client-only SPA</span>
+        </div>
+
+        <p class="summary-lead">
+          Standup Stick is a completely static, serverless web application. There is no application
+          database, no user account system, and no central signaling server. Every room is defined
+          solely by a random secret stored in the browser's URL fragment (<code>#xxxx-xxxx-xxxx</code>),
+          which never leaves the client in HTTP requests. All collaborative state, presence, and
+          WebRTC signaling are encrypted client-side with <strong>AES-256-GCM</strong> and synced
+          over public <strong>Nostr port-443 WebSocket relays</strong>, while optional audio,
+          video, and screen-sharing streams flow directly browser-to-browser over
+          <strong>DTLS-SRTP WebRTC</strong>.
+        </p>
+
+        <div class="summary-grid">
+          <div class="summary-tile sky">
+            <h3>
+              <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+              Capability-URL Cryptography
+            </h3>
+            <p>
+              Domain-separated SHA-256 derives an opaque 128-bit relay routing tag and a
+              non-extractable 256-bit <code>AES-GCM</code> key from the <code>#</code> room code.
+              Relays only ever see ciphertext and a random per-tab public key.
+            </p>
+          </div>
+
+          <div class="summary-tile mint">
+            <h3>
+              <span class="material-symbols-outlined" aria-hidden="true">hub</span>
+              Port-443 Nostr Relay Mesh
+            </h3>
+            <p>
+              Peers connect concurrently to 5 public <code>wss://</code> relays over standard HTTPS
+              port 443—working cleanly behind corporate firewalls—using ephemeral Kind
+              <code>20078</code> events and replaceable NIP-78 Kind <code>30078</code> snapshots.
+            </p>
+          </div>
+
+          <div class="summary-tile lavender">
+            <h3>
+              <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+              Conflict-Free Yjs CRDT + IndexedDB
+            </h3>
+            <p>
+              Topics, talking-stick ownership, and equal-peer move-on votes live in a
+              <code>Y.Doc</code> CRDT persisted locally via <code>y-indexeddb</code>. Concurrent
+              updates converge deterministically with no coordinator or leader election.
+            </p>
+          </div>
+
+          <div class="summary-tile peach">
+            <h3>
+              <span class="material-symbols-outlined" aria-hidden="true">videocam</span>
+              Direct WebRTC Mesh &amp; Local Blur
+            </h3>
+            <p>
+              Media uses Perfect Negotiation over a full peer-to-peer WebRTC mesh with 25ms ICE
+              batching and public STUN. Optional background blur runs 100% on-device via MediaPipe
+              segmentation and a WebGL renderer.
+            </p>
+          </div>
+        </div>
+
+        <nav class="toc" aria-label="Architecture sections">
+          <a href="#topology">1. System Topology</a>
+          <a href="#crypto">2. Cryptography &amp; URL Fragment</a>
+          <a href="#nostr">3. Nostr Port-443 Transport</a>
+          <a href="#crdt">4. Yjs CRDT &amp; Offline State</a>
+          <a href="#webrtc">5. WebRTC Media Mesh &amp; On-Device Blur</a>
+          <a href="#threat-model">6. Threat Model &amp; Trade-offs</a>
+        </nav>
+      </section>
+
+      <!-- 1. System Topology -->
+      <section id="topology" class="arch-section">
+        <div class="section-heading">
+          <span class="section-num">01</span>
+          <h2>System Topology &amp; Data Flow</h2>
+        </div>
+
+        <p>
+          The static host serves only immutable HTML, CSS, and JavaScript bundles. Once loaded, the
+          browser operates as an autonomous peer communicating across two distinct planes: an
+          <strong>encrypted control &amp; state plane</strong> over Nostr relays, and a
+          <strong>direct peer-to-peer media plane</strong> over WebRTC.
+        </p>
+
+        <div class="diagram-box" aria-label="System architecture diagram">
+          <pre><code>┌─────────────────────────────────────┐         ┌─────────────────────────────────────┐
+│           Browser Peer A            │         │           Browser Peer B            │
+│  URL: https://host/#3zq2-cya5-m7cm  │         │  URL: https://host/#3zq2-cya5-m7cm  │
+│                                     │         │                                     │
+│  ┌─────────────┐   ┌─────────────┐  │         │  ┌─────────────┐   ┌─────────────┐  │
+│  │  Y.Doc CRDT │◄─►│  IndexedDB  │  │         │  │  Y.Doc CRDT │◄─►│  IndexedDB  │  │
+│  └──────┬──────┘   └─────────────┘  │         │  └──────┬──────┘   └─────────────┘  │
+│         │  AES-256-GCM (96-bit IV)  │         │         │  AES-256-GCM (96-bit IV)  │
+│  ┌──────▼────────────────────────┐  │         │  ┌──────▼────────────────────────┐  │
+│  │  Nostr Sync (per-tab secp256k1│  │         │  │  Nostr Sync (per-tab secp256k1│  │
+│  │  Kind 20078 live + 30078 snap)│  │         │  │  Kind 20078 live + 30078 snap)│  │
+│  └──────┬────────────────────────┘  │         │  └──────┬────────────────────────┘  │
+└─────────┼───────────────────────────┘         └─────────┼───────────────────────────┘
+          │ wss:// (TLS Port 443)                         │ wss:// (TLS Port 443)
+          ▼                                               ▼
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│  Public Nostr Relay Pool (5 redundant relays: damus, nos.lol, primal, mom, snort)   │
+│  Sees ONLY: ['t', roomTag (128-bit hash)], ephemeral pubkey, AES-GCM ciphertext     │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+          ▲                                               ▲
+          │         Encrypted SDP / ICE signaling         │
+          │                                               │
+┌─────────┴───────────────────────────┐         ┌─────────┴───────────────────────────┐
+│  Peer A WebRTC (DTLS-SRTP Media)    │◄═══════►│  Peer B WebRTC (DTLS-SRTP Media)    │
+│  Camera + Mic + Screen + WebGL Blur │  Direct │  Camera + Mic + Screen + WebGL Blur │
+│  (STUN NAT traversal only)          │   P2P   │  (STUN NAT traversal only)          │
+└─────────────────────────────────────┘         └─────────────────────────────────────┘</code></pre>
+        </div>
+      </section>
+
+      <!-- 2. Cryptography -->
+      <section id="crypto" class="arch-section">
+        <div class="section-heading">
+          <span class="section-num">02</span>
+          <h2>Cryptography &amp; URL Fragment Isolation</h2>
+        </div>
+
+        <p>
+          Room membership follows a <strong>capability-URL model</strong> implemented in
+          <code>src/lib/roomCode.ts</code> and <code>src/lib/crypto.ts</code>. Possession of the
+          full invite link is both necessary and sufficient to decrypt room traffic.
+        </p>
+
+        <h3>Secret Room Code Generation</h3>
+        <ul>
+          <li>
+            Generated client-side via <code>crypto.getRandomValues(new Uint8Array(12))</code> from
+            a 31-character visually unambiguous alphabet
+            (<code>23456789abcdefghjkmnpqrstuvwxyz</code>, omitting <code>0/o/1/l/i</code>),
+            formatted as <code>xxxx-xxxx-xxxx</code> (~59.5 bits of entropy).
+          </li>
+          <li>
+            Stored strictly in <code>window.location.hash</code>. Per RFC 3986, browsers never
+            transmit URL fragments in HTTP requests to the static host, CDNs, or reverse proxies.
+          </li>
+        </ul>
+
+        <h3>Domain-Separated Key Derivation</h3>
+        <p>
+          Using the native browser Web Crypto API (<code>crypto.subtle</code>), two independent
+          values are derived from the room code using explicit domain separation prefixes so that
+          learning the public routing tag reveals nothing about the encryption key:
+        </p>
+
+        <pre><code>roomTag = hex(SHA-256("standup-nostr-tag-v1:" + roomCode)).slice(0, 32)  // 128-bit public tag
+aesKey  = importKey("raw", SHA-256("standup-nostr-aes-v1:" + roomCode),  // 256-bit AES-GCM
+                    { name: "AES-GCM" }, extractable: false, ["encrypt", "decrypt"])</code></pre>
+
+        <h3>Authenticated Encryption Envelope</h3>
+        <ul>
+          <li>
+            Every outgoing binary Yjs update, JSON presence heartbeat, and WebRTC signaling message
+            is encrypted with <strong>AES-256-GCM</strong> and a freshly generated 96-bit
+            (<code>12-byte</code>) CSPRNG IV.
+          </li>
+          <li>
+            Ciphertexts are serialized as a versioned envelope
+            <code>{ "v": 1, "iv": "&lt;base64&gt;", "ct": "&lt;base64&gt;" }</code>.
+          </li>
+          <li>
+            AES-GCM provides both confidentiality and integrity (128-bit authentication tag). Any
+            event signed with a forged payload, corrupted in transit, or encrypted with a different
+            room code fails <code>crypto.subtle.decrypt</code> and is silently discarded.
+          </li>
+        </ul>
+      </section>
+
+      <!-- 3. Nostr Port-443 Transport -->
+      <section id="nostr" class="arch-section">
+        <div class="section-heading">
+          <span class="section-num">03</span>
+          <h2>Nostr Port-443 Relay Transport</h2>
+        </div>
+
+        <p>
+          Implemented in <code>src/lib/nostrSync.ts</code> using <code>nostr-tools</code>
+          (<code>SimplePool</code>), the transport layer fans out encrypted events across five
+          independent public Nostr relays over standard TLS WebSockets (<code>wss://</code>, port
+          443):
+        </p>
+
+        <ul>
+          <li>
+            <code>wss://relay.damus.io</code>, <code>wss://nos.lol</code>,
+            <code>wss://relay.primal.net</code>, <code>wss://nostr.mom</code>, and
+            <code>wss://relay.snort.social</code>.
+          </li>
+          <li>
+            Because all connections run over standard port 443 with automatic ping and reconnect,
+            stand-ups work reliably on restricted corporate networks where non-standard ports or
+            custom UDP signaling protocols are blocked.
+          </li>
+        </ul>
+
+        <h3>Per-Tab Ephemeral Identity</h3>
+        <p>
+          Each browser tab generates an ephemeral <strong>secp256k1</strong> Nostr keypair stored in
+          <code>window.sessionStorage</code> (<code>standup:nostrSk</code>). Every event is
+          Schnorr-signed with <code>finalizeEvent</code> and cryptographically verified on receipt
+          via <code>verifyEvent</code>. Keeping the keypair per-tab allows two tabs on the same
+          machine to behave as distinct, equal peers with zero persistent cross-session tracking.
+        </p>
+
+        <h3>Event Kinds &amp; Wire Protocol</h3>
+        <div class="spec-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Event Kind</th>
+                <th>Relay Behavior</th>
+                <th>Tags</th>
+                <th>Encrypted Payload &amp; Role</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>20078</code></td>
+                <td>Ephemeral (forwarded live, not stored)</td>
+                <td><code>['t', roomTag]</code></td>
+                <td>
+                  JSON messages: <code>yjs</code> (base64 CRDT deltas), <code>presence</code>
+                  (15s heartbeat, 45s TTL, <code>wantSync</code> catch-up, <code>leaving</code>),
+                  and targeted <code>rtc-signal</code> envelopes (<code>from</code> →
+                  <code>to</code>).
+                </td>
+              </tr>
+              <tr>
+                <td><code>30078</code></td>
+                <td>NIP-78 Parameterized Replaceable</td>
+                <td><code>['d', roomTag]</code>, <code>['t', roomTag]</code></td>
+                <td>
+                  Debounced (<code>1200ms</code>) full <code>Y.encodeStateAsUpdate</code> binary
+                  snapshot. Enables late joiners or returning teams to recover the queue even after
+                  all original tabs closed.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <ul>
+          <li>
+            <strong>Same-origin fast path</strong>: Tabs on the same device also exchange live
+            messages over a browser <code>BroadcastChannel</code> for sub-millisecond local sync.
+          </li>
+          <li>
+            <strong>Loop &amp; echo suppression</strong>: A bounded FIFO set
+            (<code>MAX_SEEN_EVENT_IDS = 2000</code>) deduplicates events arriving from multiple
+            relays simultaneously.
+          </li>
+        </ul>
+      </section>
+
+      <!-- 4. Yjs CRDT & State -->
+      <section id="crdt" class="arch-section">
+        <div class="section-heading">
+          <span class="section-num">04</span>
+          <h2>Conflict-Free Distributed State (Yjs CRDT)</h2>
+        </div>
+
+        <p>
+          Room state is modeled as a conflict-free replicated data type (<code>Y.Doc</code> in
+          <code>src/lib/standupStore.ts</code>) rather than a server-authoritative REST API. Every
+          participant is an equal peer; there is no host privilege or single point of failure.
+        </p>
+
+        <ul>
+          <li>
+            <strong>Deterministic convergence</strong>: Concurrent topic additions, removals,
+            talking-stick passes, and equal-peer move-on votes merge automatically across all peers
+            regardless of message arrival order or temporary network partitions.
+          </li>
+          <li>
+            <strong>Equal-peer voting</strong>: The wrap-up threshold is computed dynamically from
+            the currently online peer set, filtering out stale votes from disconnected clients.
+          </li>
+          <li>
+            <strong>Offline-first local persistence</strong>: <code>y-indexeddb</code>
+            (<code>IndexeddbPersistence</code>) mirrors each room's <code>Y.Doc</code> into
+            browser IndexedDB so refreshes, sleep/wake cycles, and transient relay drops never lose
+            queued topics.
+          </li>
+        </ul>
+      </section>
+
+      <!-- 5. WebRTC Media Mesh -->
+      <section id="webrtc" class="arch-section">
+        <div class="section-heading">
+          <span class="section-num">05</span>
+          <h2>Browser-to-Browser WebRTC Mesh &amp; On-Device Blur</h2>
+        </div>
+
+        <p>
+          Optional audio, camera, and screen sharing (<code>src/lib/rtcMesh.ts</code>) operate in a
+          direct peer-to-peer full mesh. No media frames ever touch a Nostr relay or third-party
+          media server.
+        </p>
+
+        <ul>
+          <li>
+            <strong>Perfect Negotiation</strong>: Each peer pair deterministically assigns a
+            <code>polite</code> vs. <code>impolite</code> role by lexicographically comparing their
+            Nostr public keys, eliminating SDP glare when both peers renegotiate tracks at the same
+            time.
+          </li>
+          <li>
+            <strong>Batched encrypted signaling</strong>: ICE candidates are coalesced over a
+            <code>25ms</code> window (<code>ice-batch</code>) and sent inside AES-256-GCM encrypted
+            Nostr Kind <code>20078</code> events alongside lightweight track metadata
+            (<code>camStreamId</code>, <code>screenStreamId</code>, mute states).
+          </li>
+          <li>
+            <strong>NAT traversal &amp; media encryption</strong>: Uses public STUN servers
+            (<code>stun.l.google.com:19302</code>, <code>stun1.l.google.com:19302</code>,
+            <code>stun.cloudflare.com:3478</code>) for address discovery. All RTP audio/video
+            packets are encrypted end-to-end by WebRTC's mandatory <strong>DTLS-SRTP</strong>.
+          </li>
+          <li>
+            <strong>Adaptive sender tuning</strong>: Camera senders set
+            <code>contentHint = 'motion'</code> capped at <code>1.2 Mbps</code> /
+            <code>30 fps</code>; screen-share senders set <code>contentHint = 'detail'</code> with
+            <code>degradationPreference = 'maintain-resolution'</code> capped at
+            <code>2.0 Mbps</code> for crisp code and slide legibility.
+          </li>
+          <li>
+            <strong>100% On-Device Background Blur</strong>: Enabling background blur lazily loads
+            <code>@mediapipe/tasks-vision</code> selfie segmentation and composites the blurred
+            background in a local WebGL shader pipeline (<code>src/lib/backgroundBlur.ts</code>,
+            <code>src/lib/webglBlurRenderer.ts</code>) before handing the processed
+            <code>MediaStreamTrack</code> to WebRTC.
+          </li>
+        </ul>
+      </section>
+
+      <!-- 6. Threat Model & Trade-offs -->
+      <section id="threat-model" class="arch-section">
+        <div class="section-heading">
+          <span class="section-num">06</span>
+          <h2>Security Properties, Threat Model &amp; Trade-offs</h2>
+        </div>
+
+        <div class="spec-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Layer / Observer</th>
+                <th>What They Can See</th>
+                <th>What Remains Protected</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Static Web Host / CDN</strong></td>
+                <td>Standard page asset requests (HTML/JS/CSS) and client IP.</td>
+                <td>
+                  Room code (stays in <code>#</code> fragment), participant names, topics, votes,
+                  and media.
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Public Nostr Relays</strong></td>
+                <td>
+                  Client IP, event timestamps, ciphertext byte lengths, ephemeral per-tab pubkeys,
+                  and the 128-bit opaque <code>roomTag</code>.
+                </td>
+                <td>
+                  Room code, topic text, speaker names, presence details, and WebRTC SDP/ICE
+                  payloads (all AES-256-GCM encrypted).
+                </td>
+              </tr>
+              <tr>
+                <td><strong>STUN Servers (when video is On)</strong></td>
+                <td>Peer public IP/port binding requests during ICE discovery.</td>
+                <td>
+                  Room identity, topics, and all audio/video/screen content (DTLS-SRTP P2P).
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout">
+          <strong>Intentional architectural trade-offs:</strong> Because Standup Stick uses no
+          central TURN media relay, strict symmetric NATs or UDP-blocked firewalls may prevent
+          direct WebRTC video even while port-443 Nostr topic syncing continues normally. Likewise,
+          anyone who receives the full <code>#room-code</code> invite link can decrypt room
+          traffic—treat the invite link as a shared team secret, and click
+          <strong>New room</strong> whenever you want a fresh cryptographic key.
+        </div>
+      </section>
+
+      <footer class="doc-footer">
+        <span>Standup Stick — Open client-side architecture</span>
+        <a href="./" class="back-link">
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+          <span>Return to live room</span>
+        </a>
+      </footer>
+    </div>
+  </body>
+</html>

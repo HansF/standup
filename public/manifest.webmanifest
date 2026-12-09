@@ -1,0 +1,9 @@
+{
+  "name": "Standup Stick",
+  "short_name": "Standup",
+  "description": "Peer-to-peer morning stand-up board over encrypted Nostr relays",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#faf8f4",
+  "theme_color": "#b45309"
+}

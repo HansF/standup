@@ -1,0 +1,985 @@
+import {
+  Suspense,
+  lazy,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
+import { generateRoomCode, getOrInitRoomCodeFromHash, normalizeRoomCode } from './lib/roomCode';
+
+const LazyMediaStage = lazy(() =>
+  import('./components/MediaStage').then((mod) => ({ default: mod.MediaStage })),
+);
+import { formatTeamsRecap, getMoveOnThreshold } from './lib/standupStore';
+import { useStandupRoom } from './lib/useStandupRoom';
+
+const USER_NAME_STORAGE_KEY = 'standup:userName';
+const RUNNING_LONG_SECONDS = 120;
+const BUBBLE_THEMES = ['theme-mint', 'theme-lavender', 'theme-peach', 'theme-sky'] as const;
+const PEER_TONES = ['', 'tone-peach', 'tone-sky', 'tone-butter'] as const;
+
+function getBubbleTheme(topicId: string): (typeof BUBBLE_THEMES)[number] {
+  let hash = 0;
+  for (let i = 0; i < topicId.length; i += 1) {
+    hash = (hash * 31 + topicId.charCodeAt(i)) >>> 0;
+  }
+  return BUBBLE_THEMES[hash % BUBBLE_THEMES.length];
+}
+
+function formatElapsed(startedAt: number | null, nowMs: number): { label: string; seconds: number } {
+  if (!startedAt) {
+    return { label: '00:00', seconds: 0 };
+  }
+  const seconds = Math.max(0, Math.floor((nowMs - startedAt) / 1000));
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return {
+    label: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`,
+    seconds,
+  };
+}
+
+function useElapsedSeconds(startedAt: number | null): { label: string; seconds: number } {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!startedAt) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [startedAt]);
+
+  return formatElapsed(startedAt, nowMs);
+}
+
+const StickTimer = memo(function StickTimer({ startedAt }: { startedAt: number | null }) {
+  const elapsed = useElapsedSeconds(startedAt);
+  const isLong = elapsed.seconds >= RUNNING_LONG_SECONDS;
+
+  return (
+    <span className={isLong ? 'timer-badge long' : 'timer-badge'}>
+      <span className={isLong ? 'dot warning' : 'dot online'} aria-hidden="true" />
+      <span>
+        {elapsed.label}
+        {isLong ? ' · running long' : ''}
+      </span>
+    </span>
+  );
+});
+
+const StickPacingPanel = memo(function StickPacingPanel({
+  startedAt,
+  voteCount,
+  voteThreshold,
+}: {
+  startedAt: number | null;
+  voteCount: number;
+  voteThreshold: number;
+}) {
+  const elapsed = useElapsedSeconds(startedAt);
+  const isLong = elapsed.seconds >= RUNNING_LONG_SECONDS;
+  const isWarning = voteCount > 0 || isLong;
+
+  const fillPercent =
+    voteCount > 0
+      ? Math.min(100, Math.round((voteCount / voteThreshold) * 100))
+      : Math.min(100, Math.round((elapsed.seconds / RUNNING_LONG_SECONDS) * 100));
+
+  const remainingSeconds = Math.max(0, RUNNING_LONG_SECONDS - elapsed.seconds);
+  const remMins = Math.floor(remainingSeconds / 60);
+  const remSecs = remainingSeconds % 60;
+  const remainingLabel = `${remMins}:${String(remSecs).padStart(2, '0')} left`;
+
+  return (
+    <div className="vote-panel">
+      <div className={isWarning ? 'vote-meter warning' : 'vote-meter'} aria-hidden="true">
+        <div className="vote-meter-fill" style={{ width: `${fillPercent}%` }} />
+      </div>
+      <div className="vote-hint-row">
+        <p className="vote-hint">
+          {voteCount > 0
+            ? `${voteCount} of ${voteThreshold} votes to wrap up and park this for follow-up.`
+            : isLong
+              ? 'Past 2 minutes — anyone can vote to wrap up and keep things moving.'
+              : "2-minute pace — pass the stick whenever you're done."}
+        </p>
+        {!isLong && voteCount === 0 && <span className="vote-pace-tag">{remainingLabel}</span>}
+      </div>
+    </div>
+  );
+});
+
+const TopicComposer = memo(function TopicComposer({
+  initialName,
+  onNameCommit,
+  onAddTopic,
+}: {
+  initialName: string;
+  onNameCommit: (name: string) => void;
+  onAddTopic: (authorName: string, text: string) => unknown;
+}) {
+  const [draftName, setDraftName] = useState(initialName);
+  const [topicText, setTopicText] = useState('');
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [topicError, setTopicError] = useState<string | null>(null);
+
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const topicInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(USER_NAME_STORAGE_KEY, draftName);
+      } catch {
+        // Ignore storage failures in private browsing.
+      }
+      onNameCommit(draftName);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [draftName, onNameCommit]);
+
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const cleanName = draftName.trim();
+    const cleanTopic = topicText.trim();
+
+    if (!cleanName) {
+      setNameError('Add your name so teammates know whose topic this is.');
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (!cleanTopic) {
+      setTopicError('Write a quick topic or question to add to the queue.');
+      topicInputRef.current?.focus();
+      return;
+    }
+
+    onNameCommit(cleanName);
+    const created = onAddTopic(cleanName, cleanTopic);
+    if (created) {
+      setTopicText('');
+      setNameError(null);
+      setTopicError(null);
+      topicInputRef.current?.focus();
+    }
+  };
+
+  return (
+    <section aria-label="Add topic">
+      <form className="topic-form" onSubmit={handleSubmit} noValidate>
+        <div className="form-grid">
+          <div className="field field-name">
+            <label htmlFor="standup-name">
+              Your name <span aria-hidden="true">*</span>
+            </label>
+            <input
+              ref={nameInputRef}
+              id="standup-name"
+              name="userName"
+              type="text"
+              placeholder="Your name"
+              autoComplete="name"
+              enterKeyHint="next"
+              required
+              aria-invalid={nameError ? 'true' : undefined}
+              aria-describedby={nameError ? 'name-error' : undefined}
+              value={draftName}
+              onChange={(e) => {
+                setDraftName(e.target.value);
+                if (nameError) setNameError(null);
+              }}
+            />
+            {nameError && (
+              <span id="name-error" className="field-error" role="alert">
+                {nameError}
+              </span>
+            )}
+          </div>
+
+          <div className="field field-topic">
+            <label htmlFor="standup-topic">
+              Topic to share <span aria-hidden="true">*</span>
+            </label>
+            <div className="input-wrap">
+              <span
+                className="material-symbols-outlined icon-md input-icon"
+                aria-hidden="true"
+              >
+                chat_bubble_outline
+              </span>
+              <input
+                ref={topicInputRef}
+                id="standup-topic"
+                name="topicText"
+                type="text"
+                className="with-icon"
+                placeholder="What are you working on, or what's blocking you?"
+                enterKeyHint="done"
+                required
+                aria-invalid={topicError ? 'true' : undefined}
+                aria-describedby={topicError ? 'topic-error' : undefined}
+                value={topicText}
+                onChange={(e) => {
+                  setTopicText(e.target.value);
+                  if (topicError) setTopicError(null);
+                }}
+              />
+            </div>
+            {topicError && (
+              <span id="topic-error" className="field-error" role="alert">
+                {topicError}
+              </span>
+            )}
+          </div>
+
+          <div className="field-submit">
+            <button type="submit" className="btn btn-primary micro-squish">
+              Add topic
+            </button>
+          </div>
+        </div>
+      </form>
+    </section>
+  );
+});
+
+async function copyTextSafe(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below for non-HTTPS contexts or restricted clipboard permissions.
+  }
+
+  const prevFocus = document.activeElement as HTMLElement | null;
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.setAttribute('readonly', '');
+  field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    prevFocus?.focus({ preventScroll: true });
+  }
+}
+
+export function App() {
+  const [roomCode, setRoomCode] = useState<string>(() => getOrInitRoomCodeFromHash());
+  const [initialUserName] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(USER_NAME_STORAGE_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [userName, setUserName] = useState<string>(initialUserName);
+
+  const [copyLinkStatus, setCopyLinkStatus] = useState('');
+  const [copyRecapStatus, setCopyRecapStatus] = useState('');
+  const [dismissedNoticeAt, setDismissedNoticeAt] = useState<number | null>(null);
+  const [popInIds, setPopInIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  const copyTimerRef = useRef<number | null>(null);
+  const recapTimerRef = useRef<number | null>(null);
+  const lastAnnouncementRef = useRef('');
+  const relayDetailsRef = useRef<HTMLDetailsElement>(null);
+  const clearDialogRef = useRef<HTMLDialogElement>(null);
+  const knownTopicIdsRef = useRef<Set<string> | null>(null);
+  const popTimersRef = useRef<Map<string, number>>(new Map());
+
+  const {
+    clientId,
+    snapshot,
+    peers,
+    onlineClientIds,
+    relayStatus,
+    isSpeakerOnline,
+    actions,
+    media,
+  } = useStandupRoom(roomCode, userName);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const next = normalizeRoomCode(window.location.hash);
+      if (next && next !== roomCode) {
+        setRoomCode(next);
+        setDismissedNoticeAt(null);
+        knownTopicIdsRef.current = null;
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [roomCode]);
+
+  useEffect(() => {
+    document.title = `Standup #${roomCode}`;
+  }, [roomCode]);
+
+  useEffect(() => {
+    const closeOnOutsideClick = (e: MouseEvent) => {
+      const details = relayDetailsRef.current;
+      if (details?.open && !details.contains(e.target as Node)) {
+        details.open = false;
+      }
+    };
+    const closeOnEscape = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && relayDetailsRef.current?.open) {
+        relayDetailsRef.current.open = false;
+      }
+    };
+    document.addEventListener('click', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('click', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+
+  useEffect(() => {
+    const popTimers = popTimersRef.current;
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      if (recapTimerRef.current) window.clearTimeout(recapTimerRef.current);
+      for (const timer of popTimers.values()) {
+        window.clearTimeout(timer);
+      }
+      popTimers.clear();
+    };
+  }, []);
+
+  const activeTopic = snapshot.activeTopic;
+  const upNextTopics = useMemo(() => {
+    if (!activeTopic) return snapshot.queuedTopics;
+    return snapshot.queuedTopics.filter((topic) => topic.id !== activeTopic.id);
+  }, [activeTopic, snapshot.queuedTopics]);
+
+  // Trigger quick, snappy 1.5s pop-in entrance animation only for newly added bubbles.
+  useEffect(() => {
+    const currentIds = new Set(upNextTopics.map((t) => t.id));
+    if (knownTopicIdsRef.current === null) {
+      knownTopicIdsRef.current = currentIds;
+      return;
+    }
+
+    const newlyAdded: string[] = [];
+    for (const id of currentIds) {
+      if (!knownTopicIdsRef.current.has(id)) {
+        newlyAdded.push(id);
+      }
+    }
+    knownTopicIdsRef.current = currentIds;
+
+    if (newlyAdded.length === 0) return;
+
+    setPopInIds((prev) => {
+      const next = new Set(prev);
+      for (const id of newlyAdded) next.add(id);
+      return next;
+    });
+
+    for (const id of newlyAdded) {
+      const existing = popTimersRef.current.get(id);
+      if (existing) window.clearTimeout(existing);
+      const timer = window.setTimeout(() => {
+        popTimersRef.current.delete(id);
+        setPopInIds((prev) => {
+          if (!prev.has(id)) return prev;
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      }, 1500);
+      popTimersRef.current.set(id, timer);
+    }
+  }, [upNextTopics]);
+
+  // Show queued-topic authors who haven't joined yet as muted "(away)" chips.
+  const awayAuthors = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const topic of snapshot.queuedTopics) {
+      const clean = topic.authorName.trim();
+      const key = clean.toLowerCase();
+      if (!clean || seen.has(key)) continue;
+      if (!isSpeakerOnline(topic.authorClientId, clean)) {
+        seen.add(key);
+        list.push(clean);
+      }
+    }
+    return list;
+  }, [snapshot.queuedTopics, isSpeakerOnline]);
+
+  const handleNameCommit = useCallback((nextName: string) => {
+    setUserName(nextName);
+  }, []);
+
+  const announceCopy = (
+    setter: (value: string) => void,
+    timerRef: { current: number | null },
+    ok: boolean,
+  ) => {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    let message = ok ? 'Copied!' : 'Copy failed';
+    if (message === lastAnnouncementRef.current) {
+      message += '\u00A0';
+    }
+    lastAnnouncementRef.current = message;
+    setter(message);
+    timerRef.current = window.setTimeout(() => {
+      setter('');
+    }, 1800);
+  };
+
+  const handleCopyInviteLink = async () => {
+    const ok = await copyTextSafe(window.location.href);
+    announceCopy(setCopyLinkStatus, copyTimerRef, ok);
+  };
+
+  const handleCopyRecap = async () => {
+    const recap = formatTeamsRecap(snapshot.finishedTopics, snapshot.queuedTopics);
+    const ok = await copyTextSafe(recap);
+    announceCopy(setCopyRecapStatus, recapTimerRef, ok);
+  };
+
+  const handleCreateNewRoom = () => {
+    const nextCode = generateRoomCode();
+    window.location.hash = `#${nextCode}`;
+    setRoomCode(nextCode);
+    setDismissedNoticeAt(null);
+    knownTopicIdsRef.current = null;
+  };
+
+  const validMoveOnVotes = useMemo(
+    () =>
+      snapshot.session.moveOnVotes.filter(
+        (id) => id === clientId || onlineClientIds.has(id),
+      ),
+    [snapshot.session.moveOnVotes, clientId, onlineClientIds],
+  );
+
+  const hasVotedToMoveOn = validMoveOnVotes.includes(clientId);
+  const effectiveOnlineCount = Math.max(peers.length, validMoveOnVotes.length, 1);
+  const voteThreshold = getMoveOnThreshold(effectiveOnlineCount);
+
+  const activeNotice =
+    snapshot.session.lastNotice && snapshot.session.lastNotice.at !== dismissedNoticeAt
+      ? snapshot.session.lastNotice
+      : null;
+
+  const handleBubbleKeyDown = (e: KeyboardEvent<HTMLDivElement>, topicId: string) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      actions.passStickTo(topicId);
+    }
+  };
+
+  const activeSpeakerHere = activeTopic
+    ? isSpeakerOnline(activeTopic.authorClientId, activeTopic.authorName)
+    : false;
+
+  const isLinkCopied = copyLinkStatus.trim().startsWith('Copied');
+
+  return (
+    <div className="app-shell">
+      <header className="site-header">
+        <div className="top-bar">
+          <div className="brand-group">
+            <div className="brand-badge" aria-hidden="true">
+              <span className="material-symbols-outlined icon-brand">graphic_eq</span>
+            </div>
+            <div className="brand-block">
+              <h1 tabIndex={-1}>Standup Stick</h1>
+              <p className="subtitle">
+                Peer-to-peer daily stand-up — just share your private room link.
+              </p>
+            </div>
+          </div>
+
+          <div className="room-controls">
+            <button
+              type="button"
+              className="chip-room micro-squish"
+              title="Copy room link"
+              onClick={() => void handleCopyInviteLink()}
+            >
+              <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                {isLinkCopied ? 'check' : 'lock'}
+              </span>
+              <span>#{roomCode}</span>
+            </button>
+
+            <span className="copy-wrap">
+              <button
+                type="button"
+                className="btn btn-secondary micro-squish"
+                onClick={() => void handleCopyInviteLink()}
+              >
+                <span
+                  className="material-symbols-outlined icon-sm icon-accent"
+                  aria-hidden="true"
+                >
+                  {isLinkCopied ? 'check' : 'content_copy'}
+                </span>
+                <span>{copyLinkStatus ? copyLinkStatus.trim() : 'Copy invite link'}</span>
+              </button>
+              <span className="status-bubble" role="status" data-visible={false}>
+                {copyLinkStatus}
+              </span>
+            </span>
+
+            <button
+              type="button"
+              className="btn btn-tertiary micro-squish"
+              onClick={handleCreateNewRoom}
+            >
+              New room
+            </button>
+          </div>
+        </div>
+
+        <div className="presence-bar" aria-label="Connected peers and network status">
+          <div className="peer-pills">
+            <span className="peer-count">{peers.length} online:</span>
+            {peers.map((peer, idx) => {
+              const toneClass = peer.isSelf
+                ? 'peer-chip self micro-squish'
+                : `peer-chip ${PEER_TONES[idx % PEER_TONES.length]} micro-squish`;
+              return (
+                <span key={peer.clientId} className={toneClass}>
+                  <span className="dot online" aria-hidden="true" />
+                  <span>
+                    {peer.name}
+                    {peer.isSelf ? ' (you)' : ''}
+                  </span>
+                </span>
+              );
+            })}
+            {awayAuthors.map((name) => (
+              <span key={`away:${name}`} className="peer-chip away micro-squish">
+                <span className="dot" aria-hidden="true" />
+                <span>{name} (away)</span>
+              </span>
+            ))}
+          </div>
+
+          <details ref={relayDetailsRef} className="relay-details">
+            <summary>
+              <span
+                className={relayStatus.connected > 0 ? 'dot sm online' : 'dot sm'}
+                aria-hidden="true"
+              />
+              <span>
+                Nostr relays: {relayStatus.connected}/{relayStatus.total} connected
+              </span>
+            </summary>
+            <ul className="relay-list" role="list">
+              {relayStatus.relays.map((relay) => (
+                <li key={relay.url}>
+                  <span
+                    className={relay.connected ? 'dot sm online' : 'dot sm'}
+                    aria-hidden="true"
+                  />
+                  <code>{relay.url.replace('wss://', '')}</code>
+                  <span className="relay-state">
+                    {relay.connected ? 'connected' : 'connecting'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      </header>
+
+      <main className="main-column">
+        {snapshot.session.videoEnabled && (
+          <Suspense fallback={null}>
+            <LazyMediaStage
+              localClientId={clientId}
+              peers={peers}
+              activeSpeakerClientId={activeTopic?.authorClientId ?? null}
+              media={media}
+            />
+          </Suspense>
+        )}
+
+        <div className="notice-slot" aria-live="polite">
+          {activeNotice && (
+            <div className="notice-banner">
+              <span>{activeNotice.text}</span>
+              <button
+                type="button"
+                className="notice-dismiss micro-squish"
+                aria-label="Dismiss notice"
+                onClick={() => setDismissedNoticeAt(activeNotice.at)}
+              >
+                <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                  close
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <section aria-label="Active talking stick">
+          {snapshot.session.mode === 'live' && activeTopic ? (
+            <article key={activeTopic.id} className="stick-card stick-pass-pop">
+              <header className="stick-header">
+                <div className="stick-title-group">
+                  <span className="stick-eyebrow">Talking stick</span>
+                  <span className={activeSpeakerHere ? 'speaker-pill here' : 'speaker-pill away'}>
+                    <span
+                      className={activeSpeakerHere ? 'dot online' : 'dot'}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {activeTopic.authorName} ({activeSpeakerHere ? 'here' : 'away'})
+                    </span>
+                  </span>
+                </div>
+
+                <StickTimer startedAt={snapshot.session.stickStartedAt} />
+              </header>
+
+              <div className="stick-body">
+                <h2 className="stick-topic-text">{activeTopic.text}</h2>
+
+                <StickPacingPanel
+                  startedAt={snapshot.session.stickStartedAt}
+                  voteCount={validMoveOnVotes.length}
+                  voteThreshold={voteThreshold}
+                />
+              </div>
+
+              <footer className="stick-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary micro-squish"
+                  onClick={actions.passStickNext}
+                >
+                  <span>{upNextTopics.length > 0 ? 'Pass talking stick' : 'Finish topic'}</span>
+                  <span className="material-symbols-outlined icon-md" aria-hidden="true">
+                    {upNextTopics.length > 0 ? 'arrow_forward' : 'check_circle'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className={
+                    hasVotedToMoveOn
+                      ? 'btn btn-warning active micro-squish'
+                      : 'btn btn-warning micro-squish'
+                  }
+                  aria-pressed={hasVotedToMoveOn}
+                  onClick={actions.toggleMoveOnVote}
+                >
+                  {hasVotedToMoveOn ? 'Voted to wrap up' : 'Vote to wrap up'} (
+                  {validMoveOnVotes.length}/{voteThreshold})
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-tertiary-lg hover-sky micro-squish"
+                  onClick={() => actions.skipTopicForLater(activeTopic.id)}
+                >
+                  Skip for later
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-tertiary-lg hover-lavender push-end micro-squish"
+                  onClick={actions.endLiveMode}
+                >
+                  <span className="material-symbols-outlined icon-md" aria-hidden="true">
+                    pause
+                  </span>
+                  <span>Pause stand-up</span>
+                </button>
+              </footer>
+            </article>
+          ) : (
+            <div className="queue-mode-banner">
+              <div className="queue-mode-copy">
+                <span className="stick-eyebrow">Ready to start</span>
+                <h2>
+                  {snapshot.queuedTopics.length > 0
+                    ? `${snapshot.queuedTopics.length} topic${snapshot.queuedTopics.length === 1 ? '' : 's'} in the queue`
+                    : 'Add your stand-up topics'}
+                </h2>
+                <p>
+                  {snapshot.queuedTopics.length > 0
+                    ? 'Start the stand-up to pass the talking stick, or click any topic below to jump right in.'
+                    : 'Enter your name and a topic below, then share the room link so your team can add theirs.'}
+                </p>
+              </div>
+              {snapshot.queuedTopics.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-primary micro-squish"
+                  onClick={actions.startLiveMode}
+                >
+                  <span className="material-symbols-outlined icon-md" aria-hidden="true">
+                    play_arrow
+                  </span>
+                  <span>Start stand-up</span>
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section aria-label="Up next topics" className="bubbles-section">
+          <div className="section-header">
+            <div className="section-title-group">
+              <h3>Up next</h3>
+              <span key={upNextTopics.length} className="count-badge badge-boing">
+                {upNextTopics.length}
+              </span>
+            </div>
+            <p className="section-hint">Click any topic to pass the talking stick.</p>
+          </div>
+
+          {upNextTopics.length === 0 ? (
+            <p className="empty-state">
+              {activeTopic
+                ? "That's the last topic — add another below if something comes up."
+                : 'No topics yet — add your first one below.'}
+            </p>
+          ) : (
+            <div className="bubbles-grid">
+              {upNextTopics.map((topic, index) => {
+                const online = isSpeakerOnline(topic.authorClientId, topic.authorName);
+                const themeClass = getBubbleTheme(topic.id);
+                const motionClass = popInIds.has(topic.id)
+                  ? 'topic-pop-in'
+                  : index % 2 === 0
+                    ? 'bubble-bounce-a'
+                    : 'bubble-bounce-b';
+
+                return (
+                  <div
+                    key={topic.id}
+                    role="button"
+                    tabIndex={0}
+                    className={`topic-bubble ${themeClass} ${motionClass} micro-squish`}
+                    onClick={() => actions.passStickTo(topic.id)}
+                    onKeyDown={(e) => handleBubbleKeyDown(e, topic.id)}
+                  >
+                    <div className="bubble-top">
+                      <span className={online ? 'bubble-speaker' : 'bubble-speaker away'}>
+                        <span
+                          className={online ? 'dot online' : 'dot'}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {topic.authorName} · {online ? 'ready' : 'away'}
+                        </span>
+                      </span>
+                      <span className="bubble-index">#{index + 1}</span>
+                    </div>
+
+                    <p className="bubble-text">{topic.text}</p>
+
+                    <div className="bubble-footer">
+                      <span className="bubble-give-label">
+                        <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                          toll
+                        </span>
+                        <span>Give stick</span>
+                      </span>
+
+                      <button
+                        type="button"
+                        className="bubble-remove-btn micro-squish"
+                        aria-label={`Remove topic: ${topic.text}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          actions.removeTopic(topic.id);
+                        }}
+                      >
+                        <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                          close
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <TopicComposer
+          initialName={initialUserName}
+          onNameCommit={handleNameCommit}
+          onAddTopic={actions.addTopic}
+        />
+
+        {snapshot.finishedTopics.length > 0 && (
+          <section className="finished-section" aria-labelledby="finished-heading">
+            <div className="section-header">
+              <div className="section-title-group">
+                <h3 id="finished-heading">Covered &amp; parked</h3>
+                <span className="count-badge">{snapshot.finishedTopics.length}</span>
+              </div>
+              <div className="section-actions">
+                <span className="copy-wrap">
+                  <button
+                    type="button"
+                    className="btn btn-small micro-squish"
+                    onClick={() => void handleCopyRecap()}
+                  >
+                    <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                      {copyRecapStatus ? 'check' : 'content_copy'}
+                    </span>
+                    <span>Copy recap</span>
+                  </button>
+                  <span
+                    className="status-bubble"
+                    role="status"
+                    data-visible={copyRecapStatus !== ''}
+                  >
+                    {copyRecapStatus}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost micro-squish"
+                  onClick={() => clearDialogRef.current?.showModal()}
+                >
+                  Clear list
+                </button>
+              </div>
+            </div>
+
+            <ul className="finished-list" role="list">
+              {snapshot.finishedTopics.map((topic) => (
+                <li key={topic.id} className="finished-row">
+                  <div className="finished-main">
+                    <div className="finished-meta">
+                      <span className="speaker-name">{topic.authorName}</span>
+                      <span
+                        className={
+                          topic.status === 'parked' ? 'outcome-pill parked' : 'outcome-pill done'
+                        }
+                      >
+                        {topic.status === 'parked' ? 'Parked for follow-up' : 'Covered'}
+                      </span>
+                    </div>
+                    <p className="finished-text">{topic.text}</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-small micro-squish"
+                    onClick={() => actions.reopenTopic(topic.id)}
+                  >
+                    Put back
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </main>
+
+      <footer className="site-footer">
+        <div className="footer-top">
+          <div
+            className="switch-pill"
+            onClick={() => actions.setVideoEnabled(!snapshot.session.videoEnabled)}
+          >
+            <span className="switch-label">Video &amp; screen sharing</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={snapshot.session.videoEnabled}
+              aria-label="Video and screen sharing"
+              className="switch-btn micro-squish"
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.setVideoEnabled(!snapshot.session.videoEnabled);
+              }}
+            >
+              <span className="switch-thumb" />
+            </button>
+            <span className={snapshot.session.videoEnabled ? 'switch-state live' : 'switch-state'}>
+              {snapshot.session.videoEnabled ? 'On' : 'Off'}
+            </span>
+          </div>
+
+          <a
+            href="./architecture.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-encryption"
+          >
+            <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+              verified_user
+            </span>
+            <span>End-to-end encrypted over Nostr port-443 relays</span>
+            <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+              open_in_new
+            </span>
+          </a>
+        </div>
+      </footer>
+
+      <dialog
+        ref={clearDialogRef}
+        className="confirm-dialog"
+        aria-labelledby="clear-dialog-title"
+        aria-describedby="clear-dialog-desc"
+        onClick={(e) => {
+          if (e.target === clearDialogRef.current) {
+            clearDialogRef.current.close();
+          }
+        }}
+      >
+        <div className="confirm-dialog-body">
+          <div className="confirm-dialog-header">
+            <span className="confirm-dialog-icon" aria-hidden="true">
+              <span className="material-symbols-outlined icon-md">delete_sweep</span>
+            </span>
+            <h3 id="clear-dialog-title">Clear covered &amp; parked list?</h3>
+          </div>
+          <p id="clear-dialog-desc" className="confirm-dialog-desc">
+            This will remove {snapshot.finishedTopics.length} finished{' '}
+            {snapshot.finishedTopics.length === 1 ? 'topic' : 'topics'} for everyone in this room.
+            Copy a recap first if you want to keep a record.
+          </p>
+          <div className="confirm-dialog-actions">
+            <button
+              type="button"
+              className="btn btn-tertiary-lg hover-lavender micro-squish"
+              onClick={() => clearDialogRef.current?.close()}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary micro-squish"
+              onClick={() => {
+                actions.clearFinishedTopics();
+                clearDialogRef.current?.close();
+              }}
+            >
+              Yes, clear list
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </div>
+  );
+}
