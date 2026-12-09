@@ -102,11 +102,13 @@ export function connectNostrRoom(params: {
   roomCode: string;
   initialName: string;
   relays?: string[];
+  enableNostr?: boolean;
   onPeersChange: (peers: PeerInfo[]) => void;
   onRelayStatusChange: (status: RelayStatusSummary) => void;
   onRtcSignal?: (envelope: RtcSignalEnvelope) => void;
 }): RoomConnection {
-  const relays = params.relays ?? DEFAULT_RELAYS;
+  const enableNostr = params.enableNostr ?? true;
+  const relays = enableNostr ? (params.relays ?? DEFAULT_RELAYS) : [];
   const identity = getOrCreateSessionIdentity();
   let currentName = params.initialName.trim() || 'Anonymous';
   let disposed = false;
@@ -132,10 +134,16 @@ export function connectNostrRoom(params: {
   let subCloser: { close: (reason?: string) => void } | null = null;
   let lastSnapshotSec = 0;
 
-  const pool = new SimplePool({ enablePing: true, enableReconnect: true });
-  pool.verifyEvent = (evt) => verifyEvent(evt);
+  const pool = enableNostr ? new SimplePool({ enablePing: true, enableReconnect: true }) : null;
+  if (pool) {
+    pool.verifyEvent = (evt) => verifyEvent(evt);
+  }
 
   const emitRelayStatus = () => {
+    if (!pool || relays.length === 0) {
+      params.onRelayStatusChange({ connected: 0, total: 0, relays: [] });
+      return;
+    }
     const statusMap = pool.listConnectionStatus();
     for (const url of relays) {
       const normalized = utils.normalizeURL(url);
@@ -149,23 +157,25 @@ export function connectNostrRoom(params: {
     });
   };
 
-  pool.onRelayConnectionSuccess = (url) => {
-    for (const relayUrl of relays) {
-      if (utils.normalizeURL(relayUrl) === url) {
-        relayConnected.set(relayUrl, true);
+  if (pool) {
+    pool.onRelayConnectionSuccess = (url) => {
+      for (const relayUrl of relays) {
+        if (utils.normalizeURL(relayUrl) === url) {
+          relayConnected.set(relayUrl, true);
+        }
       }
-    }
-    emitRelayStatus();
-  };
+      emitRelayStatus();
+    };
 
-  pool.onRelayConnectionFailure = (url) => {
-    for (const relayUrl of relays) {
-      if (utils.normalizeURL(relayUrl) === url) {
-        relayConnected.set(relayUrl, false);
+    pool.onRelayConnectionFailure = (url) => {
+      for (const relayUrl of relays) {
+        if (utils.normalizeURL(relayUrl) === url) {
+          relayConnected.set(relayUrl, false);
+        }
       }
-    }
-    emitRelayStatus();
-  };
+      emitRelayStatus();
+    };
+  }
 
   const emitPeers = () => {
     const now = Date.now();
@@ -204,6 +214,8 @@ export function connectNostrRoom(params: {
       // Ignore closed BroadcastChannel.
     }
 
+    if (!pool || relays.length === 0) return;
+
     try {
       const content = await encryptJson(roomCrypto.aesKey, msg);
       if (disposed) return;
@@ -233,7 +245,7 @@ export function connectNostrRoom(params: {
   };
 
   const publishPersistentSnapshot = async () => {
-    if (disposed || !roomCrypto) return;
+    if (disposed || !roomCrypto || !pool || relays.length === 0) return;
     const nowSec = Math.floor(Date.now() / 1000);
     if (nowSec <= lastSnapshotSec) {
       // Wait just past the second boundary so replaceable NIP-78 snapshots strictly advance without drifting far ahead.
@@ -399,35 +411,37 @@ export function connectNostrRoom(params: {
       };
     }
 
-    const nowSec = Math.floor(Date.now() / 1000);
-    const snapshotFilter = {
-      kinds: [KIND_APP_SNAPSHOT],
-      '#t': [derived.roomTag],
-      since: nowSec - 7 * 86_400,
-    };
-    const liveFilter = {
-      kinds: [KIND_EPHEMERAL_LIVE],
-      '#t': [derived.roomTag],
-      since: nowSec - 30,
-    };
+    if (pool && relays.length > 0) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const snapshotFilter = {
+        kinds: [KIND_APP_SNAPSHOT],
+        '#t': [derived.roomTag],
+        since: nowSec - 7 * 86_400,
+      };
+      const liveFilter = {
+        kinds: [KIND_EPHEMERAL_LIVE],
+        '#t': [derived.roomTag],
+        since: nowSec - 30,
+      };
 
-    const requests = relays.flatMap((url) => [
-      { url, filter: snapshotFilter },
-      { url, filter: liveFilter },
-    ]);
+      const requests = relays.flatMap((url) => [
+        { url, filter: snapshotFilter },
+        { url, filter: liveFilter },
+      ]);
 
-    subCloser = pool.subscribeMap(requests, {
-      alreadyHaveEvent: (id) => seenEventIds.has(id),
-      onevent: (evt) => {
-        void handleNostrEvent(evt);
-      },
-      oneose: () => {
-        emitRelayStatus();
-      },
-      onclose: () => {
-        emitRelayStatus();
-      },
-    });
+      subCloser = pool.subscribeMap(requests, {
+        alreadyHaveEvent: (id) => seenEventIds.has(id),
+        onevent: (evt) => {
+          void handleNostrEvent(evt);
+        },
+        oneose: () => {
+          emitRelayStatus();
+        },
+        onclose: () => {
+          emitRelayStatus();
+        },
+      });
+    }
 
     void publishRawEphemeral({
       type: 'presence',
@@ -483,7 +497,7 @@ export function connectNostrRoom(params: {
       subCloser?.close();
       channel?.close();
       void idb?.destroy().catch(() => {});
-      pool.destroy();
+      pool?.destroy();
     },
   };
 }

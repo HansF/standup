@@ -307,4 +307,49 @@ describe('connectNostrRoom local multi-tab BroadcastChannel sync', () => {
     expect(peersA).toContain('Bob');
     expect(peersB).toContain('Alice');
   });
+
+  it('runs cleanly without Nostr relays when enableNostr is false', async () => {
+    const code = generateRoomCode();
+    const docA = new Y.Doc();
+    const docB = new Y.Doc();
+    let relayTotal = -1;
+
+    window.sessionStorage.clear();
+    const connA = connectNostrRoom({
+      ydoc: docA,
+      roomCode: code,
+      initialName: 'Hans',
+      enableNostr: false,
+      onPeersChange: () => {},
+      onRelayStatusChange: (status) => {
+        relayTotal = status.total;
+      },
+    });
+    cleanups.push(() => connA.disconnect());
+
+    window.sessionStorage.clear();
+    const connB = connectNostrRoom({
+      ydoc: docB,
+      roomCode: code,
+      initialName: 'Maya',
+      enableNostr: false,
+      onPeersChange: () => {},
+      onRelayStatusChange: () => {},
+    });
+    cleanups.push(() => connB.disconnect());
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    addTopic(docA, {
+      authorName: 'Hans',
+      authorClientId: connA.clientId,
+      text: 'Offline local standup topic',
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    expect(relayTotal).toBe(0);
+    expect(readStandupSnapshot(docB).queuedTopics).toHaveLength(1);
+    expect(readStandupSnapshot(docB).queuedTopics[0].text).toBe('Offline local standup topic');
+  });
 });

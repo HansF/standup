@@ -434,7 +434,88 @@ code {
   background-color: var(--status-warning);
 }
 
-/* Relay Details Pill */
+.dot.local {
+  background-color: var(--sky-ink);
+}
+
+/* Relay & Sync Controls */
+.sync-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+
+.sync-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-full);
+  background-color: var(--warm-surface);
+  border: 2px solid var(--warm-border);
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.sync-toggle-pill.local-only {
+  background-color: var(--sky-pastel);
+  border-color: var(--sky-border);
+}
+
+.sync-toggle-label {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  color: var(--warm-ink);
+}
+
+.sync-toggle-state {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--warm-muted);
+  min-width: 22px;
+}
+
+.sync-toggle-state.on {
+  color: var(--mint-ink);
+}
+
+.switch-btn-sm {
+  width: 34px;
+  height: 18px;
+}
+
+.switch-btn-sm .switch-thumb {
+  width: 12px;
+  height: 12px;
+  transform: translateX(3px);
+}
+
+.switch-btn-sm[aria-checked='true'] {
+  background-color: var(--status-ready);
+}
+
+.switch-btn-sm[aria-checked='true'] .switch-thumb {
+  transform: translateX(19px);
+}
+
+.local-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  border-radius: var(--radius-full);
+  background-color: var(--sky-pastel);
+  border: 1px solid var(--sky-border);
+  padding: var(--gutter-xs) var(--gutter-md);
+  color: var(--sky-ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
 .relay-details {
   position: relative;
 }
@@ -457,26 +538,50 @@ code {
   cursor: pointer;
 }
 
+.relay-details.local-only summary {
+  background-color: var(--sky-pastel);
+  border-color: var(--sky-border);
+  color: var(--sky-ink);
+}
+
 .relay-details summary::-webkit-details-marker {
   display: none;
 }
 
-.relay-list {
+.relay-popover {
   position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
+  left: 0;
+  bottom: calc(100% + 8px);
   min-width: 280px;
   max-width: calc(100vw - 32px);
-  margin: 0;
   padding: 12px 14px;
-  list-style: none;
   border: 2px solid var(--warm-border);
   border-radius: var(--radius-md);
   background-color: var(--warm-surface);
   box-shadow: 0 8px 24px rgba(31, 29, 43, 0.08);
   display: grid;
-  gap: 8px;
+  gap: 10px;
   z-index: 20;
+}
+
+.relay-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.relay-local-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--warm-muted);
+}
+
+.relay-toggle-btn {
+  width: 100%;
+  justify-content: center;
 }
 
 .relay-list li {
@@ -1259,6 +1364,13 @@ code {
   gap: var(--gutter-md);
 }
 
+.footer-left-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+
 .switch-pill {
   display: inline-flex;
   align-items: center;
@@ -1425,6 +1537,163 @@ code {
   justify-content: flex-end;
   gap: var(--gutter-sm);
   padding-top: var(--gutter-xs);
+}
+
+/* Direct P2P Handshake Modal */
+.p2p-trigger-btn {
+  cursor: pointer;
+}
+
+.p2p-dialog {
+  width: min(520px, calc(100vw - 32px));
+  border-color: var(--sky-border);
+  box-shadow:
+    0 6px 0 0 var(--sky-pastel),
+    0 20px 48px rgba(31, 29, 43, 0.18);
+}
+
+.p2p-dialog-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.p2p-icon {
+  background-color: var(--sky-pastel);
+  border-color: var(--sky-border);
+  color: var(--sky-ink);
+}
+
+.p2p-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-full);
+  background-color: var(--warm-surface-soft);
+  border: 1px solid var(--warm-border);
+}
+
+.p2p-tab {
+  border: 0;
+  border-radius: var(--radius-full);
+  padding: 8px 12px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 700;
+  background: transparent;
+  color: var(--warm-muted);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.p2p-tab.active {
+  background-color: var(--warm-surface);
+  color: var(--warm-ink);
+  box-shadow: 0 1px 3px rgba(31, 29, 43, 0.08);
+}
+
+.p2p-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.p2p-step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.p2p-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.p2p-step-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--warm-muted);
+}
+
+.p2p-code-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.p2p-textarea {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--warm-border);
+  background-color: var(--warm-canvas);
+  color: var(--warm-ink);
+  word-break: break-all;
+}
+
+.p2p-textarea:focus {
+  border-color: var(--sky-border);
+  outline: none;
+}
+
+.p2p-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--coral-pastel);
+  border: 1px solid var(--coral-border);
+  color: var(--coral-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.p2p-peers-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--warm-border);
+}
+
+.p2p-peers-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.p2p-peer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--warm-surface-soft);
+  border: 1px solid var(--warm-border);
+  font-size: 13px;
+}
+
+.p2p-peer-name {
+  font-weight: 700;
+  color: var(--warm-ink);
+}
+
+.p2p-peer-state {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--warm-muted);
 }
 
 /* MediaStage (WebRTC video & screen share) harmonized with Pastel Live */
@@ -1710,7 +1979,7 @@ code {
     margin-left: 0;
   }
 
-  .relay-list {
+  .relay-popover {
     left: 0;
     right: auto;
   }

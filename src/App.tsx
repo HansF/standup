@@ -19,7 +19,29 @@ import { formatTeamsRecap, getMoveOnThreshold } from './lib/standupStore';
 import { useStandupRoom } from './lib/useStandupRoom';
 
 const USER_NAME_STORAGE_KEY = 'standup:userName';
+const NOSTR_ENABLED_STORAGE_KEY = 'standup:nostrEnabled';
 const RUNNING_LONG_SECONDS = 120;
+
+function readInitialNostrEnabled(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (
+      params.get('local') === '1' ||
+      params.get('nostr') === '0' ||
+      params.get('nostr') === 'false'
+    ) {
+      return false;
+    }
+    if (params.get('nostr') === '1' || params.get('nostr') === 'true') {
+      return true;
+    }
+    const stored = window.localStorage.getItem(NOSTR_ENABLED_STORAGE_KEY);
+    if (stored === 'false') return false;
+  } catch {
+    // Ignore storage/URL parsing failures.
+  }
+  return true;
+}
 const BUBBLE_THEMES = ['theme-mint', 'theme-lavender', 'theme-peach', 'theme-sky'] as const;
 const PEER_TONES = ['', 'tone-peach', 'tone-sky', 'tone-butter'] as const;
 
@@ -285,17 +307,28 @@ export function App() {
     }
   });
   const [userName, setUserName] = useState<string>(initialUserName);
+  const [nostrEnabled, setNostrEnabled] = useState<boolean>(() => readInitialNostrEnabled());
 
   const [copyLinkStatus, setCopyLinkStatus] = useState('');
   const [copyRecapStatus, setCopyRecapStatus] = useState('');
   const [dismissedNoticeAt, setDismissedNoticeAt] = useState<number | null>(null);
   const [popInIds, setPopInIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [p2pTab, setP2pTab] = useState<'invite' | 'join'>('invite');
+  const [pendingInviteId, setPendingInviteId] = useState<string | null>(null);
+  const [generatedOfferCode, setGeneratedOfferCode] = useState('');
+  const [answerInput, setAnswerInput] = useState('');
+  const [offerInput, setOfferInput] = useState('');
+  const [generatedAnswerCode, setGeneratedAnswerCode] = useState('');
+  const [p2pBusy, setP2pBusy] = useState(false);
+  const [p2pError, setP2pError] = useState<string | null>(null);
+  const [p2pCopied, setP2pCopied] = useState<'offer' | 'answer' | null>(null);
 
   const copyTimerRef = useRef<number | null>(null);
   const recapTimerRef = useRef<number | null>(null);
   const lastAnnouncementRef = useRef('');
   const relayDetailsRef = useRef<HTMLDetailsElement>(null);
   const clearDialogRef = useRef<HTMLDialogElement>(null);
+  const p2pDialogRef = useRef<HTMLDialogElement>(null);
   const knownTopicIdsRef = useRef<Set<string> | null>(null);
   const popTimersRef = useRef<Map<string, number>>(new Map());
 
@@ -308,7 +341,83 @@ export function App() {
     isSpeakerOnline,
     actions,
     media,
-  } = useStandupRoom(roomCode, userName);
+    directP2p,
+  } = useStandupRoom(roomCode, userName, nostrEnabled);
+
+  const connectedDirectCount = directP2p.peers.filter((p) => p.state === 'connected').length;
+
+  const handleToggleNostr = () => {
+    setNostrEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(NOSTR_ENABLED_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage failures.
+      }
+      return next;
+    });
+    if (relayDetailsRef.current) {
+      relayDetailsRef.current.open = false;
+    }
+  };
+
+  const handleCreateDirectOffer = async () => {
+    setP2pError(null);
+    setP2pBusy(true);
+    try {
+      if (pendingInviteId) {
+        directP2p.cancelInvite(pendingInviteId);
+      }
+      const { inviteId, offerCode } = await directP2p.createOffer();
+      setPendingInviteId(inviteId);
+      setGeneratedOfferCode(offerCode);
+      setAnswerInput('');
+    } catch (err) {
+      setP2pError(err instanceof Error ? err.message : 'Unable to generate invite code.');
+    } finally {
+      setP2pBusy(false);
+    }
+  };
+
+  const handleCompleteDirectAnswer = async () => {
+    if (!pendingInviteId) {
+      setP2pError('Generate an invite code first.');
+      return;
+    }
+    setP2pError(null);
+    setP2pBusy(true);
+    try {
+      await directP2p.acceptAnswer(pendingInviteId, answerInput);
+      setPendingInviteId(null);
+      setGeneratedOfferCode('');
+      setAnswerInput('');
+    } catch (err) {
+      setP2pError(err instanceof Error ? err.message : 'Unable to apply answer code.');
+    } finally {
+      setP2pBusy(false);
+    }
+  };
+
+  const handleJoinDirectOffer = async () => {
+    setP2pError(null);
+    setP2pBusy(true);
+    try {
+      const { answerCode } = await directP2p.acceptOffer(offerInput);
+      setGeneratedAnswerCode(answerCode);
+    } catch (err) {
+      setP2pError(err instanceof Error ? err.message : 'Unable to create answer code.');
+    } finally {
+      setP2pBusy(false);
+    }
+  };
+
+  const handleCopyP2pCode = async (kind: 'offer' | 'answer', code: string) => {
+    const ok = await copyTextSafe(code);
+    if (ok) {
+      setP2pCopied(kind);
+      window.setTimeout(() => setP2pCopied((prev) => (prev === kind ? null : prev)), 1800);
+    }
+  };
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -573,32 +682,6 @@ export function App() {
               </span>
             ))}
           </div>
-
-          <details ref={relayDetailsRef} className="relay-details">
-            <summary>
-              <span
-                className={relayStatus.connected > 0 ? 'dot sm online' : 'dot sm'}
-                aria-hidden="true"
-              />
-              <span>
-                Nostr relays: {relayStatus.connected}/{relayStatus.total} connected
-              </span>
-            </summary>
-            <ul className="relay-list" role="list">
-              {relayStatus.relays.map((relay) => (
-                <li key={relay.url}>
-                  <span
-                    className={relay.connected ? 'dot sm online' : 'dot sm'}
-                    aria-hidden="true"
-                  />
-                  <code>{relay.url.replace('wss://', '')}</code>
-                  <span className="relay-state">
-                    {relay.connected ? 'connected' : 'connecting'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
         </div>
       </header>
 
@@ -896,27 +979,104 @@ export function App() {
 
       <footer className="site-footer">
         <div className="footer-top">
-          <div
-            className="switch-pill"
-            onClick={() => actions.setVideoEnabled(!snapshot.session.videoEnabled)}
-          >
-            <span className="switch-label">Video &amp; screen sharing</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={snapshot.session.videoEnabled}
-              aria-label="Video and screen sharing"
-              className="switch-btn micro-squish"
-              onClick={(e) => {
-                e.stopPropagation();
-                actions.setVideoEnabled(!snapshot.session.videoEnabled);
-              }}
+          <div className="footer-left-controls">
+            <div
+              className="switch-pill"
+              onClick={() => actions.setVideoEnabled(!snapshot.session.videoEnabled)}
             >
-              <span className="switch-thumb" />
-            </button>
-            <span className={snapshot.session.videoEnabled ? 'switch-state live' : 'switch-state'}>
-              {snapshot.session.videoEnabled ? 'On' : 'Off'}
-            </span>
+              <span className="switch-label">Video &amp; screen sharing</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={snapshot.session.videoEnabled}
+                aria-label="Video and screen sharing"
+                className="switch-btn micro-squish"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  actions.setVideoEnabled(!snapshot.session.videoEnabled);
+                }}
+              >
+                <span className="switch-thumb" />
+              </button>
+              <span
+                className={snapshot.session.videoEnabled ? 'switch-state live' : 'switch-state'}
+              >
+                {snapshot.session.videoEnabled ? 'On' : 'Off'}
+              </span>
+            </div>
+
+            <div className="sync-controls">
+              <div
+                className={nostrEnabled ? 'sync-toggle-pill' : 'sync-toggle-pill local-only'}
+                onClick={handleToggleNostr}
+              >
+                <span className="sync-toggle-label">Nostr</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={nostrEnabled}
+                  aria-label="Nostr relay sync"
+                  className="switch-btn switch-btn-sm micro-squish"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleNostr();
+                  }}
+                >
+                  <span className="switch-thumb" />
+                </button>
+                <span className={nostrEnabled ? 'sync-toggle-state on' : 'sync-toggle-state'}>
+                  {nostrEnabled ? 'On' : 'Off'}
+                </span>
+              </div>
+
+              {nostrEnabled ? (
+                <details ref={relayDetailsRef} className="relay-details">
+                  <summary>
+                    <span
+                      className={relayStatus.connected > 0 ? 'dot sm online' : 'dot sm'}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Relays: {relayStatus.connected}/{relayStatus.total}
+                    </span>
+                  </summary>
+                  <div className="relay-popover">
+                    <ul className="relay-list" role="list">
+                      {relayStatus.relays.map((relay) => (
+                        <li key={relay.url}>
+                          <span
+                            className={relay.connected ? 'dot sm online' : 'dot sm'}
+                            aria-hidden="true"
+                          />
+                          <code>{relay.url.replace('wss://', '')}</code>
+                          <span className="relay-state">
+                            {relay.connected ? 'connected' : 'connecting'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </details>
+              ) : (
+                <button
+                  type="button"
+                  className="local-mode-badge p2p-trigger-btn micro-squish"
+                  onClick={() => {
+                    setP2pError(null);
+                    p2pDialogRef.current?.showModal();
+                  }}
+                >
+                  <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                    hub
+                  </span>
+                  <span>
+                    {connectedDirectCount > 0
+                      ? `Direct P2P (${connectedDirectCount})`
+                      : 'Connect peer'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
 
           <a
@@ -926,9 +1086,13 @@ export function App() {
             className="footer-encryption"
           >
             <span className="material-symbols-outlined icon-sm" aria-hidden="true">
-              verified_user
+              {nostrEnabled ? 'verified_user' : 'laptop_mac'}
             </span>
-            <span>End-to-end encrypted over Nostr port-443 relays</span>
+            <span>
+              {nostrEnabled
+                ? 'End-to-end encrypted over Nostr port-443 relays'
+                : 'Running locally without Nostr relays · Architecture'}
+            </span>
             <span className="material-symbols-outlined icon-sm" aria-hidden="true">
               open_in_new
             </span>
@@ -978,6 +1142,213 @@ export function App() {
               Yes, clear list
             </button>
           </div>
+        </div>
+      </dialog>
+
+      <dialog
+        ref={p2pDialogRef}
+        className="confirm-dialog p2p-dialog"
+        aria-labelledby="p2p-dialog-title"
+        aria-describedby="p2p-dialog-desc"
+        onClick={(e) => {
+          if (e.target === p2pDialogRef.current) {
+            p2pDialogRef.current.close();
+          }
+        }}
+      >
+        <div className="confirm-dialog-body">
+          <div className="p2p-dialog-top">
+            <div className="confirm-dialog-header">
+              <span className="confirm-dialog-icon p2p-icon" aria-hidden="true">
+                <span className="material-symbols-outlined icon-md">hub</span>
+              </span>
+              <div>
+                <h3 id="p2p-dialog-title">Direct P2P connect</h3>
+                <p id="p2p-dialog-desc" className="confirm-dialog-desc">
+                  Sync directly over your local network — no Nostr, no server.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="bubble-remove-btn micro-squish"
+              aria-label="Close direct P2P dialog"
+              onClick={() => p2pDialogRef.current?.close()}
+            >
+              <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                close
+              </span>
+            </button>
+          </div>
+
+          <div className="p2p-tabs" role="tablist" aria-label="Connection role">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={p2pTab === 'invite'}
+              className={p2pTab === 'invite' ? 'p2p-tab active' : 'p2p-tab'}
+              onClick={() => {
+                setP2pTab('invite');
+                setP2pError(null);
+              }}
+            >
+              1. Invite a colleague
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={p2pTab === 'join'}
+              className={p2pTab === 'join' ? 'p2p-tab active' : 'p2p-tab'}
+              onClick={() => {
+                setP2pTab('join');
+                setP2pError(null);
+              }}
+            >
+              2. Join a colleague
+            </button>
+          </div>
+
+          {p2pError && (
+            <p className="p2p-error" role="alert">
+              {p2pError}
+            </p>
+          )}
+
+          {p2pTab === 'invite' ? (
+            <div className="p2p-panel">
+              <div className="p2p-step">
+                <div className="p2p-step-head">
+                  <span className="p2p-step-label">Step 1: Send your invite code</span>
+                  <button
+                    type="button"
+                    className="btn btn-small micro-squish"
+                    disabled={p2pBusy}
+                    onClick={() => void handleCreateDirectOffer()}
+                  >
+                    {p2pBusy ? 'Generating…' : generatedOfferCode ? 'New invite' : 'Generate invite'}
+                  </button>
+                </div>
+
+                {generatedOfferCode && (
+                  <div className="p2p-code-box">
+                    <textarea
+                      readOnly
+                      rows={3}
+                      className="p2p-textarea"
+                      value={generatedOfferCode}
+                      aria-label="Generated invite code"
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary micro-squish"
+                      onClick={() => void handleCopyP2pCode('offer', generatedOfferCode)}
+                    >
+                      <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                        {p2pCopied === 'offer' ? 'check' : 'content_copy'}
+                      </span>
+                      <span>{p2pCopied === 'offer' ? 'Copied!' : 'Copy invite code'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="p2p-step">
+                <label htmlFor="p2p-answer-input" className="p2p-step-label">
+                  Step 2: Paste their answer code
+                </label>
+                <textarea
+                  id="p2p-answer-input"
+                  rows={3}
+                  className="p2p-textarea"
+                  placeholder="Paste standup-p2p:... answer from your colleague"
+                  value={answerInput}
+                  onChange={(e) => setAnswerInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary micro-squish"
+                  disabled={p2pBusy || !pendingInviteId || !answerInput.trim()}
+                  onClick={() => void handleCompleteDirectAnswer()}
+                >
+                  Connect peer
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="p2p-panel">
+              <div className="p2p-step">
+                <label htmlFor="p2p-offer-input" className="p2p-step-label">
+                  Step 1: Paste your colleague&apos;s invite code
+                </label>
+                <textarea
+                  id="p2p-offer-input"
+                  rows={3}
+                  className="p2p-textarea"
+                  placeholder="Paste standup-p2p:... invite from your colleague"
+                  value={offerInput}
+                  onChange={(e) => setOfferInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary micro-squish"
+                  disabled={p2pBusy || !offerInput.trim()}
+                  onClick={() => void handleJoinDirectOffer()}
+                >
+                  {p2pBusy ? 'Creating answer…' : 'Create answer code'}
+                </button>
+              </div>
+
+              {generatedAnswerCode && (
+                <div className="p2p-step">
+                  <span className="p2p-step-label">Step 2: Send this answer code back</span>
+                  <div className="p2p-code-box">
+                    <textarea
+                      readOnly
+                      rows={3}
+                      className="p2p-textarea"
+                      value={generatedAnswerCode}
+                      aria-label="Generated answer code"
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary micro-squish"
+                      onClick={() => void handleCopyP2pCode('answer', generatedAnswerCode)}
+                    >
+                      <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                        {p2pCopied === 'answer' ? 'check' : 'content_copy'}
+                      </span>
+                      <span>{p2pCopied === 'answer' ? 'Copied!' : 'Copy answer code'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {directP2p.peers.length > 0 && (
+            <div className="p2p-peers-section">
+              <span className="p2p-step-label">Direct peers ({directP2p.peers.length})</span>
+              <ul className="p2p-peers-list" role="list">
+                {directP2p.peers.map((peer) => (
+                  <li key={peer.peerId} className="p2p-peer-row">
+                    <span
+                      className={peer.state === 'connected' ? 'dot sm online' : 'dot sm warning'}
+                      aria-hidden="true"
+                    />
+                    <span className="p2p-peer-name">{peer.name}</span>
+                    <span className="p2p-peer-state">{peer.state}</span>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-ghost"
+                      onClick={() => directP2p.disconnectPeer(peer.peerId)}
+                    >
+                      Disconnect
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </dialog>
     </div>

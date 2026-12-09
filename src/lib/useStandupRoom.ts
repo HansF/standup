@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import {
+  createDirectP2pManager,
+  type DirectP2pControls,
+  type DirectPeerSummary,
+} from './directP2p';
+import {
   DEFAULT_RELAYS,
   connectNostrRoom,
   getOrCreateSessionIdentity,
@@ -41,10 +46,11 @@ const EMPTY_MEDIA_SNAPSHOT: RtcMeshSnapshot = {
 
 const MAX_PENDING_SIGNALS = 64;
 
-export function useStandupRoom(roomCode: string, userName: string) {
+export function useStandupRoom(roomCode: string, userName: string, nostrEnabled = true) {
   const identity = useMemo(() => getOrCreateSessionIdentity(), []);
   const docRef = useRef<Y.Doc | null>(null);
   const connRef = useRef<RoomConnection | null>(null);
+  const directP2pRef = useRef<DirectP2pControls | null>(null);
   const meshRef = useRef<ReturnType<typeof createRtcMesh> | null>(null);
   const peersRef = useRef<PeerInfo[]>([]);
   const pendingSignalsRef = useRef<RtcSignalEnvelope[]>([]);
@@ -53,7 +59,7 @@ export function useStandupRoom(roomCode: string, userName: string) {
   const [snapshot, setSnapshot] = useState<StandupSnapshot>(() =>
     readStandupSnapshot(new Y.Doc()),
   );
-  const [peers, setPeers] = useState<PeerInfo[]>([
+  const [nostrPeers, setNostrPeers] = useState<PeerInfo[]>([
     {
       clientId: identity.publicKey,
       name: userName.trim() || 'Anonymous',
@@ -61,11 +67,34 @@ export function useStandupRoom(roomCode: string, userName: string) {
       lastSeen: Date.now(),
     },
   ]);
-  const [relayStatus, setRelayStatus] = useState<RelayStatusSummary>(() => ({
-    connected: 0,
-    total: DEFAULT_RELAYS.length,
-    relays: DEFAULT_RELAYS.map((url) => ({ url, connected: false })),
-  }));
+  const [directPeerInfos, setDirectPeerInfos] = useState<PeerInfo[]>([]);
+  const [directPeers, setDirectPeers] = useState<DirectPeerSummary[]>([]);
+
+  const peers = useMemo(() => {
+    const map = new Map<string, PeerInfo>();
+    for (const p of nostrPeers) {
+      map.set(p.clientId, p);
+    }
+    for (const p of directPeerInfos) {
+      if (!map.has(p.clientId)) {
+        map.set(p.clientId, p);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.isSelf === b.isSelf ? a.name.localeCompare(b.name) : a.isSelf ? -1 : 1,
+    );
+  }, [nostrPeers, directPeerInfos]);
+
+  peersRef.current = peers;
+  const [relayStatus, setRelayStatus] = useState<RelayStatusSummary>(() =>
+    nostrEnabled
+      ? {
+          connected: 0,
+          total: DEFAULT_RELAYS.length,
+          relays: DEFAULT_RELAYS.map((url) => ({ url, connected: false })),
+        }
+      : { connected: 0, total: 0, relays: [] },
+  );
   const [mediaSnapshot, setMediaSnapshot] = useState<RtcMeshSnapshot>(EMPTY_MEDIA_SNAPSHOT);
   const [mediaError, setMediaError] = useState<string | null>(null);
 
@@ -88,10 +117,9 @@ export function useStandupRoom(roomCode: string, userName: string) {
       ydoc: doc,
       roomCode,
       initialName: userName,
+      enableNostr: nostrEnabled,
       onPeersChange: (list) => {
-        peersRef.current = list;
-        setPeers(list);
-        meshRef.current?.syncOnlinePeers(list.map((p) => p.clientId));
+        setNostrPeers(list);
       },
       onRelayStatusChange: setRelayStatus,
       onRtcSignal: (envelope) => {
@@ -110,17 +138,32 @@ export function useStandupRoom(roomCode: string, userName: string) {
     });
     connRef.current = conn;
 
+    const p2p = createDirectP2pManager({
+      ydoc: doc,
+      localClientId: identity.publicKey,
+      initialName: userName,
+      onPeersChange: (peerList, summaries) => {
+        setDirectPeerInfos(peerList);
+        setDirectPeers(summaries);
+      },
+    });
+    directP2pRef.current = p2p;
+
     return () => {
       doc.off('update', refresh);
       pendingSignalsRef.current = [];
+      p2p.destroy();
+      directP2pRef.current = null;
+      setDirectPeerInfos([]);
+      setDirectPeers([]);
       conn.disconnect();
       connRef.current = null;
       doc.destroy();
       docRef.current = null;
     };
-    // Intentionally reconnect only when roomCode changes; userName updates go via conn.updateName.
+    // Intentionally reconnect only when roomCode or nostrEnabled changes; userName updates go via conn.updateName.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomCode]);
+  }, [roomCode, nostrEnabled]);
 
   useEffect(() => {
     if (!snapshot.session.videoEnabled) {
@@ -163,8 +206,13 @@ export function useStandupRoom(roomCode: string, userName: string) {
   }, [roomCode, snapshot.session.videoEnabled, identity.publicKey]);
 
   useEffect(() => {
+    meshRef.current?.syncOnlinePeers(peers.map((p) => p.clientId));
+  }, [peers]);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => {
       connRef.current?.updateName(userName);
+      directP2pRef.current?.updateName(userName);
     }, 350);
     return () => window.clearTimeout(timer);
   }, [userName]);
@@ -268,6 +316,37 @@ export function useStandupRoom(roomCode: string, userName: string) {
     [mediaSnapshot, mediaError],
   );
 
+  const directP2p = useMemo(
+    () => ({
+      peers: directPeers,
+      createOffer: () => {
+        if (!directP2pRef.current) {
+          return Promise.reject(new Error('Direct P2P is not ready yet.'));
+        }
+        return directP2pRef.current.createOffer();
+      },
+      acceptOffer: (offerCode: string) => {
+        if (!directP2pRef.current) {
+          return Promise.reject(new Error('Direct P2P is not ready yet.'));
+        }
+        return directP2pRef.current.acceptOffer(offerCode);
+      },
+      acceptAnswer: (inviteId: string, answerCode: string) => {
+        if (!directP2pRef.current) {
+          return Promise.reject(new Error('Direct P2P is not ready yet.'));
+        }
+        return directP2pRef.current.acceptAnswer(inviteId, answerCode);
+      },
+      cancelInvite: (inviteId: string) => {
+        directP2pRef.current?.cancelInvite(inviteId);
+      },
+      disconnectPeer: (peerId: string) => {
+        directP2pRef.current?.disconnectPeer(peerId);
+      },
+    }),
+    [directPeers],
+  );
+
   return {
     clientId: identity.publicKey,
     snapshot,
@@ -277,5 +356,6 @@ export function useStandupRoom(roomCode: string, userName: string) {
     isSpeakerOnline,
     actions,
     media,
+    directP2p,
   };
 }
