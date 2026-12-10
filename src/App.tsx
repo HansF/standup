@@ -10,7 +10,14 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { generateRoomCode, getOrInitRoomCodeFromHash, normalizeRoomCode } from './lib/roomCode';
+import { createPortal } from 'react-dom';
+import { PopoutHud } from './components/PopoutHud';
+import {
+  generateRoomCode,
+  getOrInitRoomCodeFromHash,
+  normalizeRoomCode,
+  rememberRoomCode,
+} from './lib/roomCode';
 
 const LazyMediaStage = lazy(() =>
   import('./components/MediaStage').then((mod) => ({ default: mod.MediaStage })),
@@ -20,7 +27,34 @@ import { useStandupRoom } from './lib/useStandupRoom';
 
 const USER_NAME_STORAGE_KEY = 'standup:userName';
 const NOSTR_ENABLED_STORAGE_KEY = 'standup:nostrEnabled';
-const RUNNING_LONG_SECONDS = 120;
+const RUNNING_LONG_SECONDS = 300;
+
+function isPopoutWindowMode(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get('popout') === '1';
+  } catch {
+    return false;
+  }
+}
+
+interface DocumentPictureInPictureApi {
+  requestWindow: (options?: { width?: number; height?: number }) => Promise<Window>;
+}
+
+function getDocumentPiP(): DocumentPictureInPictureApi | null {
+  const api = (window as unknown as { documentPictureInPicture?: DocumentPictureInPictureApi })
+    .documentPictureInPicture;
+  return api && typeof api.requestWindow === 'function' ? api : null;
+}
+
+function copyStylesToWindow(targetWin: Window): void {
+  const targetHead = targetWin.document.head;
+  for (const node of Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))) {
+    targetHead.appendChild(targetWin.document.importNode(node, true));
+  }
+  targetWin.document.title = 'Standup Stick — Mini HUD';
+  targetWin.document.body.className = 'popout-body';
+}
 
 function readInitialNostrEnabled(): boolean {
   try {
@@ -127,8 +161,8 @@ const StickPacingPanel = memo(function StickPacingPanel({
           {voteCount > 0
             ? `${voteCount} of ${voteThreshold} votes to wrap up and park this for follow-up.`
             : isLong
-              ? 'Past 2 minutes — anyone can vote to wrap up and keep things moving.'
-              : "2-minute pace — pass the stick whenever you're done."}
+              ? 'Past 5 minutes — anyone can vote to wrap up and keep things moving.'
+              : "5-minute pace — pass the stick whenever you're done."}
         </p>
         {!isLong && voteCount === 0 && <span className="vote-pace-tag">{remainingLabel}</span>}
       </div>
@@ -322,6 +356,8 @@ export function App() {
   const [p2pBusy, setP2pBusy] = useState(false);
   const [p2pError, setP2pError] = useState<string | null>(null);
   const [p2pCopied, setP2pCopied] = useState<'offer' | 'answer' | null>(null);
+  const [pipContainer, setPipContainer] = useState<HTMLElement | null>(null);
+  const [isPopoutRoute] = useState<boolean>(() => isPopoutWindowMode());
 
   const copyTimerRef = useRef<number | null>(null);
   const recapTimerRef = useRef<number | null>(null);
@@ -329,6 +365,7 @@ export function App() {
   const relayDetailsRef = useRef<HTMLDetailsElement>(null);
   const clearDialogRef = useRef<HTMLDialogElement>(null);
   const p2pDialogRef = useRef<HTMLDialogElement>(null);
+  const pipWindowRef = useRef<Window | null>(null);
   const knownTopicIdsRef = useRef<Set<string> | null>(null);
   const popTimersRef = useRef<Map<string, number>>(new Map());
 
@@ -419,6 +456,66 @@ export function App() {
     }
   };
 
+  const handleTogglePopout = async () => {
+    if (pipWindowRef.current && !pipWindowRef.current.closed) {
+      pipWindowRef.current.close();
+      pipWindowRef.current = null;
+      setPipContainer(null);
+      return;
+    }
+
+    const estimatedHeight = Math.max(
+      230,
+      Math.min(
+        540,
+        (snapshot.session.mode === 'live' && activeTopic ? 205 : 145) +
+          upNextTopics.length * 48 +
+          (snapshot.finishedTopics.length > 0 ? 34 + snapshot.finishedTopics.length * 40 : 0),
+      ),
+    );
+
+    const docPiP = getDocumentPiP();
+    if (docPiP) {
+      try {
+        const pipWin = await docPiP.requestWindow({ width: 348, height: estimatedHeight });
+        copyStylesToWindow(pipWin);
+        const mount = pipWin.document.createElement('div');
+        mount.className = 'popout-mount';
+        pipWin.document.body.appendChild(mount);
+        pipWindowRef.current = pipWin;
+        setPipContainer(mount);
+        pipWin.addEventListener(
+          'pagehide',
+          () => {
+            pipWindowRef.current = null;
+            setPipContainer(null);
+          },
+          { once: true },
+        );
+        return;
+      } catch {
+        // Fall through to standard compact popup window.
+      }
+    }
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('popout', '1');
+    url.hash = `#${roomCode}`;
+    window.open(
+      url.toString(),
+      'standup-stick-popout',
+      `popup=yes,width=356,height=${estimatedHeight + 24}`,
+    );
+  };
+
+  const handleJumpToComposer = () => {
+    const topicEl = document.getElementById('standup-topic') as HTMLInputElement | null;
+    if (topicEl) {
+      topicEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      window.setTimeout(() => topicEl.focus({ preventScroll: true }), 260);
+    }
+  };
+
   useEffect(() => {
     const handleHashChange = () => {
       const next = normalizeRoomCode(window.location.hash);
@@ -434,6 +531,7 @@ export function App() {
 
   useEffect(() => {
     document.title = `Standup #${roomCode}`;
+    rememberRoomCode(roomCode);
   }, [roomCode]);
 
   useEffect(() => {
@@ -465,6 +563,9 @@ export function App() {
         window.clearTimeout(timer);
       }
       popTimers.clear();
+      if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        pipWindowRef.current.close();
+      }
     };
   }, []);
 
@@ -598,7 +699,50 @@ export function App() {
     ? isSpeakerOnline(activeTopic.authorClientId, activeTopic.authorName)
     : false;
 
+  const isCurrentSpeaker = Boolean(
+    snapshot.session.mode === 'live' &&
+      activeTopic &&
+      (activeTopic.authorClientId === clientId ||
+        (userName.trim() !== '' &&
+          activeTopic.authorName.trim().toLowerCase() === userName.trim().toLowerCase())),
+  );
+
+  // Only the active speaker can pass the talking stick while live; anyone can start from prep queue.
+  const canPassStick = snapshot.session.mode !== 'live' || !activeTopic || isCurrentSpeaker;
+
   const isLinkCopied = copyLinkStatus.trim().startsWith('Copied');
+
+  const popoutHudElement = (
+    <PopoutHud
+      mode={snapshot.session.mode}
+      activeTopic={activeTopic}
+      activeSpeakerHere={activeSpeakerHere}
+      canPassStick={canPassStick}
+      stickStartedAt={snapshot.session.stickStartedAt}
+      upNextTopics={upNextTopics}
+      finishedTopics={snapshot.finishedTopics}
+      voteCount={validMoveOnVotes.length}
+      voteThreshold={voteThreshold}
+      hasVoted={hasVotedToMoveOn}
+      onlineCount={peers.length}
+      onStartStandup={actions.startLiveMode}
+      onPassStick={actions.passStickNext}
+      onToggleVote={actions.toggleMoveOnVote}
+      onSkipTopic={actions.skipTopicForLater}
+      onPassStickTo={actions.passStickTo}
+      onClosePopout={
+        pipContainer
+          ? () => {
+              pipWindowRef.current?.close();
+            }
+          : undefined
+      }
+    />
+  );
+
+  if (isPopoutRoute) {
+    return <div className="popout-standalone">{popoutHudElement}</div>;
+  }
 
   return (
     <div className="app-shell">
@@ -647,6 +791,22 @@ export function App() {
                 {copyLinkStatus}
               </span>
             </span>
+
+            <button
+              type="button"
+              className={
+                pipContainer
+                  ? 'btn btn-secondary popout-active-btn micro-squish'
+                  : 'btn btn-secondary micro-squish'
+              }
+              title="Open always-on-top mini window for during the meeting"
+              onClick={() => void handleTogglePopout()}
+            >
+              <span className="material-symbols-outlined icon-sm icon-accent" aria-hidden="true">
+                picture_in_picture_alt
+              </span>
+              <span>{pipContainer ? 'Close pop-out' : 'Pop out'}</span>
+            </button>
 
             <button
               type="button"
@@ -746,16 +906,18 @@ export function App() {
               </div>
 
               <footer className="stick-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary micro-squish"
-                  onClick={actions.passStickNext}
-                >
-                  <span>{upNextTopics.length > 0 ? 'Pass talking stick' : 'Finish topic'}</span>
-                  <span className="material-symbols-outlined icon-md" aria-hidden="true">
-                    {upNextTopics.length > 0 ? 'arrow_forward' : 'check_circle'}
-                  </span>
-                </button>
+                {isCurrentSpeaker && (
+                  <button
+                    type="button"
+                    className="btn btn-primary micro-squish"
+                    onClick={actions.passStickNext}
+                  >
+                    <span>{upNextTopics.length > 0 ? 'Pass talking stick' : 'Finish topic'}</span>
+                    <span className="material-symbols-outlined icon-md" aria-hidden="true">
+                      {upNextTopics.length > 0 ? 'arrow_forward' : 'check_circle'}
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -771,13 +933,15 @@ export function App() {
                   {validMoveOnVotes.length}/{voteThreshold})
                 </button>
 
-                <button
-                  type="button"
-                  className="btn btn-tertiary-lg hover-sky micro-squish"
-                  onClick={() => actions.skipTopicForLater(activeTopic.id)}
-                >
-                  Skip for later
-                </button>
+                {isCurrentSpeaker && (
+                  <button
+                    type="button"
+                    className="btn btn-tertiary-lg hover-sky micro-squish"
+                    onClick={() => actions.skipTopicForLater(activeTopic.id)}
+                  >
+                    Skip for later
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -830,7 +994,11 @@ export function App() {
                 {upNextTopics.length}
               </span>
             </div>
-            <p className="section-hint">Click any topic to pass the talking stick.</p>
+            <p className="section-hint">
+              {canPassStick
+                ? 'Click any topic to pass the talking stick.'
+                : `Only ${activeTopic?.authorName ?? 'the current speaker'} can pass the talking stick.`}
+            </p>
           </div>
 
           {upNextTopics.length === 0 ? (
@@ -853,11 +1021,11 @@ export function App() {
                 return (
                   <div
                     key={topic.id}
-                    role="button"
-                    tabIndex={0}
-                    className={`topic-bubble ${themeClass} ${motionClass} micro-squish`}
-                    onClick={() => actions.passStickTo(topic.id)}
-                    onKeyDown={(e) => handleBubbleKeyDown(e, topic.id)}
+                    role={canPassStick ? 'button' : undefined}
+                    tabIndex={canPassStick ? 0 : undefined}
+                    className={`topic-bubble ${themeClass} ${motionClass}${canPassStick ? ' micro-squish' : ' readonly'}`}
+                    onClick={canPassStick ? () => actions.passStickTo(topic.id) : undefined}
+                    onKeyDown={canPassStick ? (e) => handleBubbleKeyDown(e, topic.id) : undefined}
                   >
                     <div className="bubble-top">
                       <span className={online ? 'bubble-speaker' : 'bubble-speaker away'}>
@@ -875,12 +1043,16 @@ export function App() {
                     <p className="bubble-text">{topic.text}</p>
 
                     <div className="bubble-footer">
-                      <span className="bubble-give-label">
-                        <span className="material-symbols-outlined icon-sm" aria-hidden="true">
-                          toll
+                      {canPassStick ? (
+                        <span className="bubble-give-label">
+                          <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                            toll
+                          </span>
+                          <span>Give stick</span>
                         </span>
-                        <span>Give stick</span>
-                      </span>
+                      ) : (
+                        <span className="bubble-queued-label">Queued</span>
+                      )}
 
                       <button
                         type="button"
@@ -1351,6 +1523,84 @@ export function App() {
           )}
         </div>
       </dialog>
+      {pipContainer && createPortal(popoutHudElement, pipContainer)}
+
+      <nav className="mobile-action-bar" aria-label="Quick stand-up controls">
+        {snapshot.session.mode === 'live' && activeTopic ? (
+          <>
+            {isCurrentSpeaker && (
+              <button
+                type="button"
+                className="btn btn-primary mobile-bar-primary micro-squish"
+                onClick={actions.passStickNext}
+              >
+                <span>{upNextTopics.length > 0 ? 'Pass stick' : 'Finish topic'}</span>
+                <span className="material-symbols-outlined icon-md" aria-hidden="true">
+                  {upNextTopics.length > 0 ? 'arrow_forward' : 'check_circle'}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              className={
+                hasVotedToMoveOn
+                  ? `btn btn-warning active ${isCurrentSpeaker ? 'mobile-bar-vote' : 'mobile-bar-primary'} micro-squish`
+                  : `btn btn-warning ${isCurrentSpeaker ? 'mobile-bar-vote' : 'mobile-bar-primary'} micro-squish`
+              }
+              aria-pressed={hasVotedToMoveOn}
+              onClick={actions.toggleMoveOnVote}
+            >
+              {isCurrentSpeaker
+                ? `Wrap (${validMoveOnVotes.length}/${voteThreshold})`
+                : `Vote to wrap up (${validMoveOnVotes.length}/${voteThreshold})`}
+            </button>
+            <button
+              type="button"
+              className="mobile-bar-add micro-squish"
+              aria-label="Add topic"
+              onClick={handleJumpToComposer}
+            >
+              <span className="material-symbols-outlined icon-md" aria-hidden="true">
+                add
+              </span>
+            </button>
+          </>
+        ) : snapshot.queuedTopics.length > 0 ? (
+          <>
+            <button
+              type="button"
+              className="btn btn-primary mobile-bar-primary micro-squish"
+              onClick={actions.startLiveMode}
+            >
+              <span className="material-symbols-outlined icon-md" aria-hidden="true">
+                play_arrow
+              </span>
+              <span>Start stand-up</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary mobile-bar-secondary micro-squish"
+              onClick={handleJumpToComposer}
+            >
+              <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                add
+              </span>
+              <span>Add topic</span>
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary mobile-bar-primary micro-squish"
+            onClick={handleJumpToComposer}
+          >
+            <span className="material-symbols-outlined icon-md" aria-hidden="true">
+              add
+            </span>
+            <span>Add your first topic</span>
+          </button>
+        )}
+      </nav>
     </div>
   );
 }

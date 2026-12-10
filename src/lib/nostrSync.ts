@@ -359,8 +359,22 @@ export function connectNostrRoom(params: {
     }
   };
 
+  const saveLocalCache = () => {
+    if (disposed || !roomCrypto) return;
+    try {
+      const encoded = bytesToBase64(Y.encodeStateAsUpdate(params.ydoc));
+      window.localStorage.setItem(`standup:cache:${roomCrypto.roomTag}`, encoded);
+    } catch {
+      // Ignore storage quota or private-browsing failures.
+    }
+  };
+
   const onYDocUpdate = (update: Uint8Array, origin: unknown) => {
-    if (disposed || origin === 'remote' || origin === idb) {
+    if (disposed) return;
+    if (origin !== 'local-cache') {
+      saveLocalCache();
+    }
+    if (origin === 'remote' || origin === idb || origin === 'local-cache') {
       return;
     }
     void publishRawEphemeral({
@@ -376,6 +390,7 @@ export function connectNostrRoom(params: {
   emitRelayStatus();
 
   const onUnload = () => {
+    saveLocalCache();
     void publishRawEphemeral({
       type: 'presence',
       clientId: identity.publicKey,
@@ -389,6 +404,17 @@ export function connectNostrRoom(params: {
     if (disposed) return;
     roomCrypto = derived;
 
+    // Immediately restore synchronous localStorage cache so topics added solo/offline
+    // survive immediate browser closes and are ready the next day.
+    try {
+      const cached = window.localStorage.getItem(`standup:cache:${derived.roomTag}`);
+      if (cached) {
+        Y.applyUpdate(params.ydoc, base64ToBytes(cached), 'local-cache');
+      }
+    } catch {
+      // Ignore malformed cache or restricted storage.
+    }
+
     if (typeof indexedDB !== 'undefined') {
       try {
         idb = new IndexeddbPersistence(`standup-nostr-v1-${derived.roomTag}`, params.ydoc);
@@ -396,12 +422,19 @@ export function connectNostrRoom(params: {
         void maybeDb?.catch(() => {});
         idb.once('synced', () => {
           if (!disposed && params.ydoc.getMap('topics').size > 0) {
+            saveLocalCache();
             publishFullStateLive();
+            scheduleSnapshot();
           }
         });
       } catch {
         // IndexedDB unavailable in private/test environments.
       }
+    }
+
+    if (params.ydoc.getMap('topics').size > 0) {
+      publishFullStateLive();
+      scheduleSnapshot();
     }
 
     if (typeof BroadcastChannel !== 'undefined') {

@@ -1,4 +1,5 @@
 const ROOM_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz';
+const LAST_ROOM_STORAGE_KEY = 'standup:lastRoomCode';
 
 /**
  * Generates an unambiguous 12-character secret room code formatted as `xxxx-xxxx-xxxx`.
@@ -30,7 +31,29 @@ export function normalizeRoomCode(raw: string): string | null {
 }
 
 /**
- * Reads the secret room code from `window.location.hash` or initializes a new one.
+ * Persists the most recently visited room code so reopening the app next day
+ * restores the user's room and locally cached IndexedDB topics automatically.
+ */
+export function rememberRoomCode(roomCode: string): void {
+  try {
+    window.localStorage.setItem(LAST_ROOM_STORAGE_KEY, roomCode);
+  } catch {
+    // Ignore storage failures in private browsing.
+  }
+}
+
+function readRememberedRoomCode(): string | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_ROOM_STORAGE_KEY);
+    return raw ? normalizeRoomCode(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads the secret room code from `window.location.hash`, falls back to the
+ * last visited room stored in localStorage, or initializes a fresh room code.
  */
 export function getOrInitRoomCodeFromHash(): string {
   const parsed = normalizeRoomCode(window.location.hash);
@@ -38,10 +61,18 @@ export function getOrInitRoomCodeFromHash(): string {
     if (window.location.hash !== `#${parsed}`) {
       window.history.replaceState(null, '', `#${parsed}`);
     }
+    rememberRoomCode(parsed);
     return parsed;
+  }
+
+  const remembered = readRememberedRoomCode();
+  if (remembered) {
+    window.history.replaceState(null, '', `#${remembered}`);
+    return remembered;
   }
 
   const created = generateRoomCode();
   window.history.replaceState(null, '', `#${created}`);
+  rememberRoomCode(created);
   return created;
 }

@@ -352,4 +352,72 @@ describe('connectNostrRoom local multi-tab BroadcastChannel sync', () => {
     expect(readStandupSnapshot(docB).queuedTopics).toHaveLength(1);
     expect(readStandupSnapshot(docB).queuedTopics[0].text).toBe('Offline local standup topic');
   });
+
+  it('persists solo topics across browser close/reopen via localStorage cache', async () => {
+    const memoryStore = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (key: string) => memoryStore.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        memoryStore.set(key, value);
+      },
+      removeItem: (key: string) => {
+        memoryStore.delete(key);
+      },
+      clear: () => {
+        memoryStore.clear();
+      },
+    };
+    const originalDesc = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: fakeStorage,
+    });
+    cleanups.push(() => {
+      if (originalDesc) {
+        Object.defineProperty(window, 'localStorage', originalDesc);
+      }
+    });
+
+    const code = generateRoomCode();
+    const doc1 = new Y.Doc();
+
+    const conn1 = connectNostrRoom({
+      ydoc: doc1,
+      roomCode: code,
+      initialName: 'Hans',
+      enableNostr: false,
+      onPeersChange: () => {},
+      onRelayStatusChange: () => {},
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    addTopic(doc1, {
+      authorName: 'Hans',
+      authorClientId: conn1.clientId,
+      text: 'Remember to demo new mobile bar tomorrow',
+    });
+
+    // Simulate closing the browser immediately.
+    conn1.disconnect();
+    doc1.destroy();
+
+    // Reopen next day in a brand-new Y.Doc for the same room.
+    const doc2 = new Y.Doc();
+    const conn2 = connectNostrRoom({
+      ydoc: doc2,
+      roomCode: code,
+      initialName: 'Hans',
+      enableNostr: false,
+      onPeersChange: () => {},
+      onRelayStatusChange: () => {},
+    });
+    cleanups.push(() => conn2.disconnect());
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    expect(readStandupSnapshot(doc2).queuedTopics.map((t) => t.text)).toEqual([
+      'Remember to demo new mobile bar tomorrow',
+    ]);
+  });
 });

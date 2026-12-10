@@ -1,0 +1,10 @@
+import { chromium } from 'playwright-core';
+const out = process.argv[2];
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome-stable' });
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+await ctx.addInitScript(() => { localStorage.setItem('standup:nostrEnabled','false'); if(!localStorage.getItem('standup:userName')) localStorage.setItem('standup:userName','Hans'); });
+const p = await ctx.newPage();
+await p.goto('http://localhost:5179/#3zq2-cya5-m7cm'); await p.waitForTimeout(2500);
+await p.screenshot({ path: out + '/probe.png' });
+console.log((await p.locator('body').innerText()).slice(0, 1500));
+await b.close();
