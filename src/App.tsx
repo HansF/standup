@@ -1,6 +1,4 @@
 import {
-  Suspense,
-  lazy,
   memo,
   useCallback,
   useEffect,
@@ -18,10 +16,6 @@ import {
   normalizeRoomCode,
   rememberRoomCode,
 } from './lib/roomCode';
-
-const LazyMediaStage = lazy(() =>
-  import('./components/MediaStage').then((mod) => ({ default: mod.MediaStage })),
-);
 import { formatTeamsRecap, getMoveOnThreshold } from './lib/standupStore';
 import { useStandupRoom } from './lib/useStandupRoom';
 
@@ -377,7 +371,6 @@ export function App() {
     relayStatus,
     isSpeakerOnline,
     actions,
-    media,
     directP2p,
   } = useStandupRoom(roomCode, userName, nostrEnabled);
 
@@ -846,17 +839,6 @@ export function App() {
       </header>
 
       <main className="main-column">
-        {snapshot.session.videoEnabled && (
-          <Suspense fallback={null}>
-            <LazyMediaStage
-              localClientId={clientId}
-              peers={peers}
-              activeSpeakerClientId={activeTopic?.authorClientId ?? null}
-              media={media}
-            />
-          </Suspense>
-        )}
-
         <div className="notice-slot" aria-live="polite">
           {activeNotice && (
             <div className="notice-banner">
@@ -994,11 +976,7 @@ export function App() {
                 {upNextTopics.length}
               </span>
             </div>
-            <p className="section-hint">
-              {canPassStick
-                ? 'Click any topic to pass the talking stick.'
-                : `Only ${activeTopic?.authorName ?? 'the current speaker'} can pass the talking stick.`}
-            </p>
+            <p className="section-hint">Click any topic to pass the talking stick.</p>
           </div>
 
           {upNextTopics.length === 0 ? (
@@ -1021,11 +999,11 @@ export function App() {
                 return (
                   <div
                     key={topic.id}
-                    role={canPassStick ? 'button' : undefined}
-                    tabIndex={canPassStick ? 0 : undefined}
-                    className={`topic-bubble ${themeClass} ${motionClass}${canPassStick ? ' micro-squish' : ' readonly'}`}
-                    onClick={canPassStick ? () => actions.passStickTo(topic.id) : undefined}
-                    onKeyDown={canPassStick ? (e) => handleBubbleKeyDown(e, topic.id) : undefined}
+                    role="button"
+                    tabIndex={0}
+                    className={`topic-bubble ${themeClass} ${motionClass} micro-squish`}
+                    onClick={() => actions.passStickTo(topic.id)}
+                    onKeyDown={(e) => handleBubbleKeyDown(e, topic.id)}
                   >
                     <div className="bubble-top">
                       <span className={online ? 'bubble-speaker' : 'bubble-speaker away'}>
@@ -1043,16 +1021,12 @@ export function App() {
                     <p className="bubble-text">{topic.text}</p>
 
                     <div className="bubble-footer">
-                      {canPassStick ? (
-                        <span className="bubble-give-label">
-                          <span className="material-symbols-outlined icon-sm" aria-hidden="true">
-                            toll
-                          </span>
-                          <span>Give stick</span>
+                      <span className="bubble-give-label">
+                        <span className="material-symbols-outlined icon-sm" aria-hidden="true">
+                          toll
                         </span>
-                      ) : (
-                        <span className="bubble-queued-label">Queued</span>
-                      )}
+                        <span>Give stick</span>
+                      </span>
 
                       <button
                         type="button"
@@ -1152,31 +1126,6 @@ export function App() {
       <footer className="site-footer">
         <div className="footer-top">
           <div className="footer-left-controls">
-            <div
-              className="switch-pill"
-              onClick={() => actions.setVideoEnabled(!snapshot.session.videoEnabled)}
-            >
-              <span className="switch-label">Video &amp; screen sharing</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={snapshot.session.videoEnabled}
-                aria-label="Video and screen sharing"
-                className="switch-btn micro-squish"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  actions.setVideoEnabled(!snapshot.session.videoEnabled);
-                }}
-              >
-                <span className="switch-thumb" />
-              </button>
-              <span
-                className={snapshot.session.videoEnabled ? 'switch-state live' : 'switch-state'}
-              >
-                {snapshot.session.videoEnabled ? 'On' : 'Off'}
-              </span>
-            </div>
-
             <div className="sync-controls">
               <div
                 className={nostrEnabled ? 'sync-toggle-pill' : 'sync-toggle-pill local-only'}

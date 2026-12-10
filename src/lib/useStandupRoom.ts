@@ -12,9 +12,7 @@ import {
   type PeerInfo,
   type RelayStatusSummary,
   type RoomConnection,
-  type RtcSignalEnvelope,
 } from './nostrSync';
-import type { RtcMeshSnapshot, createRtcMesh } from './rtcMesh';
 import {
   addTopic,
   clearFinishedTopics,
@@ -24,37 +22,17 @@ import {
   readStandupSnapshot,
   removeTopic,
   reopenTopic,
-  setVideoEnabled,
   skipTopicForLater,
   startLiveMode,
   toggleMoveOnVote,
   type StandupSnapshot,
 } from './standupStore';
 
-const EMPTY_MEDIA_SNAPSHOT: RtcMeshSnapshot = {
-  local: {
-    micEnabled: false,
-    camEnabled: false,
-    screenEnabled: false,
-    blurEnabled: false,
-    blurLoading: false,
-    cameraStream: null,
-    screenStream: null,
-  },
-  remotePeers: [],
-};
-
-const MAX_PENDING_SIGNALS = 64;
-
 export function useStandupRoom(roomCode: string, userName: string, nostrEnabled = true) {
   const identity = useMemo(() => getOrCreateSessionIdentity(), []);
   const docRef = useRef<Y.Doc | null>(null);
   const connRef = useRef<RoomConnection | null>(null);
   const directP2pRef = useRef<DirectP2pControls | null>(null);
-  const meshRef = useRef<ReturnType<typeof createRtcMesh> | null>(null);
-  const peersRef = useRef<PeerInfo[]>([]);
-  const pendingSignalsRef = useRef<RtcSignalEnvelope[]>([]);
-  const videoEnabledRef = useRef(false);
 
   const [snapshot, setSnapshot] = useState<StandupSnapshot>(() =>
     readStandupSnapshot(new Y.Doc()),
@@ -85,7 +63,6 @@ export function useStandupRoom(roomCode: string, userName: string, nostrEnabled 
     );
   }, [nostrPeers, directPeerInfos]);
 
-  peersRef.current = peers;
   const [relayStatus, setRelayStatus] = useState<RelayStatusSummary>(() =>
     nostrEnabled
       ? {
@@ -95,17 +72,10 @@ export function useStandupRoom(roomCode: string, userName: string, nostrEnabled 
         }
       : { connected: 0, total: 0, relays: [] },
   );
-  const [mediaSnapshot, setMediaSnapshot] = useState<RtcMeshSnapshot>(EMPTY_MEDIA_SNAPSHOT);
-  const [mediaError, setMediaError] = useState<string | null>(null);
-
-  videoEnabledRef.current = snapshot.session.videoEnabled;
 
   useEffect(() => {
     const doc = new Y.Doc();
     docRef.current = doc;
-    pendingSignalsRef.current = [];
-    setMediaSnapshot(EMPTY_MEDIA_SNAPSHOT);
-    setMediaError(null);
 
     const refresh = () => {
       setSnapshot(readStandupSnapshot(doc));
@@ -122,19 +92,6 @@ export function useStandupRoom(roomCode: string, userName: string, nostrEnabled 
         setNostrPeers(list);
       },
       onRelayStatusChange: setRelayStatus,
-      onRtcSignal: (envelope) => {
-        if (meshRef.current) {
-          void meshRef.current.handleSignal(envelope.from, envelope.payload);
-          return;
-        }
-        if (videoEnabledRef.current) {
-          const queue = pendingSignalsRef.current;
-          queue.push(envelope);
-          if (queue.length > MAX_PENDING_SIGNALS) {
-            queue.shift();
-          }
-        }
-      },
     });
     connRef.current = conn;
 
@@ -151,7 +108,6 @@ export function useStandupRoom(roomCode: string, userName: string, nostrEnabled 
 
     return () => {
       doc.off('update', refresh);
-      pendingSignalsRef.current = [];
       p2p.destroy();
       directP2pRef.current = null;
       setDirectPeerInfos([]);
@@ -161,53 +117,9 @@ export function useStandupRoom(roomCode: string, userName: string, nostrEnabled 
       doc.destroy();
       docRef.current = null;
     };
-    // Intentionally reconnect only when roomCode or nostrEnabled changes; userName updates go via conn.updateName.
+    // Intentionally reconnect only when roomCode or nostrEnabled changes; userName updates go via updateName.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomCode, nostrEnabled]);
-
-  useEffect(() => {
-    if (!snapshot.session.videoEnabled) {
-      pendingSignalsRef.current = [];
-      setMediaSnapshot(EMPTY_MEDIA_SNAPSHOT);
-      setMediaError(null);
-      return;
-    }
-
-    let cancelled = false;
-    let mesh: ReturnType<typeof createRtcMesh> | null = null;
-
-    void import('./rtcMesh').then(({ createRtcMesh: initRtcMesh }) => {
-      if (cancelled) return;
-      mesh = initRtcMesh({
-        localClientId: identity.publicKey,
-        sendSignal: (to, payload) => {
-          connRef.current?.sendRtcSignal(to, payload);
-        },
-        onStateChange: setMediaSnapshot,
-        onError: setMediaError,
-      });
-      meshRef.current = mesh;
-      mesh.syncOnlinePeers(peersRef.current.map((p) => p.clientId));
-
-      const buffered = pendingSignalsRef.current.splice(0);
-      for (const envelope of buffered) {
-        void mesh.handleSignal(envelope.from, envelope.payload);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      pendingSignalsRef.current = [];
-      mesh?.destroy();
-      meshRef.current = null;
-      setMediaSnapshot(EMPTY_MEDIA_SNAPSHOT);
-      setMediaError(null);
-    };
-  }, [roomCode, snapshot.session.videoEnabled, identity.publicKey]);
-
-  useEffect(() => {
-    meshRef.current?.syncOnlinePeers(peers.map((p) => p.clientId));
-  }, [peers]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -279,41 +191,8 @@ export function useStandupRoom(roomCode: string, userName: string, nostrEnabled 
         if (!docRef.current) return;
         clearFinishedTopics(docRef.current);
       },
-      setVideoEnabled: (enabled: boolean) => {
-        if (!docRef.current) return;
-        setVideoEnabled(docRef.current, enabled);
-      },
     }),
     [identity.publicKey, onlineClientIds],
-  );
-
-  const media = useMemo(
-    () => ({
-      local: mediaSnapshot.local,
-      remotePeers: mediaSnapshot.remotePeers,
-      mediaError,
-      clearMediaError: () => setMediaError(null),
-      toggleMic: () => {
-        setMediaError(null);
-        return meshRef.current?.toggleMic() ?? Promise.resolve();
-      },
-      toggleCamera: () => {
-        setMediaError(null);
-        return meshRef.current?.toggleCamera() ?? Promise.resolve();
-      },
-      toggleBlur: () => {
-        setMediaError(null);
-        return meshRef.current?.toggleBlur() ?? Promise.resolve();
-      },
-      toggleScreenShare: () => {
-        setMediaError(null);
-        return meshRef.current?.toggleScreenShare() ?? Promise.resolve();
-      },
-      stopAllMedia: () => {
-        meshRef.current?.stopAllMedia();
-      },
-    }),
-    [mediaSnapshot, mediaError],
   );
 
   const directP2p = useMemo(
@@ -355,7 +234,6 @@ export function useStandupRoom(roomCode: string, userName: string, nostrEnabled 
     relayStatus,
     isSpeakerOnline,
     actions,
-    media,
     directP2p,
   };
 }

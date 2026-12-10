@@ -14,7 +14,6 @@ import {
   readStandupSnapshot,
   removeTopic,
   reopenTopic,
-  setVideoEnabled,
   skipTopicForLater,
   startLiveMode,
   toggleMoveOnVote,
@@ -229,21 +228,6 @@ describe('standupStore CRDT sync and equal peer voting', () => {
     passStickNext(doc, online);
     clearFinishedTopics(doc);
     expect(readStandupSnapshot(doc).finishedTopics).toHaveLength(0);
-  });
-
-  it('defaults videoEnabled to false and syncs toggling on and off across peers', () => {
-    const docA = new Y.Doc();
-    const docB = new Y.Doc();
-
-    expect(readStandupSnapshot(docA).session.videoEnabled).toBe(false);
-
-    setVideoEnabled(docA, true);
-    syncDocs(docA, docB);
-    expect(readStandupSnapshot(docB).session.videoEnabled).toBe(true);
-
-    setVideoEnabled(docB, false);
-    syncDocs(docA, docB);
-    expect(readStandupSnapshot(docA).session.videoEnabled).toBe(false);
   });
 });
 

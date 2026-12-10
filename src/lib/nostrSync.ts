@@ -49,16 +49,9 @@ export interface RelayStatusSummary {
   relays: Array<{ url: string; connected: boolean }>;
 }
 
-export interface RtcSignalEnvelope {
-  from: string;
-  to: string;
-  payload: unknown;
-}
-
 type EphemeralMessage =
   | { type: 'yjs'; senderId: string; b64: string }
-  | { type: 'presence'; clientId: string; name: string; leaving?: boolean; wantSync?: boolean }
-  | { type: 'rtc-signal'; from: string; to: string; payload: unknown };
+  | { type: 'presence'; clientId: string; name: string; leaving?: boolean; wantSync?: boolean };
 
 export interface SessionIdentity {
   secretKey: Uint8Array;
@@ -93,7 +86,6 @@ export function getOrCreateSessionIdentity(): SessionIdentity {
 export interface RoomConnection {
   clientId: string;
   updateName: (name: string) => void;
-  sendRtcSignal: (to: string, payload: unknown) => void;
   disconnect: () => void;
 }
 
@@ -105,7 +97,6 @@ export function connectNostrRoom(params: {
   enableNostr?: boolean;
   onPeersChange: (peers: PeerInfo[]) => void;
   onRelayStatusChange: (status: RelayStatusSummary) => void;
-  onRtcSignal?: (envelope: RtcSignalEnvelope) => void;
 }): RoomConnection {
   const enableNostr = params.enableNostr ?? true;
   const relays = enableNostr ? (params.relays ?? DEFAULT_RELAYS) : [];
@@ -327,15 +318,6 @@ export function connectNostrRoom(params: {
       }
       return;
     }
-
-    if (msg.type === 'rtc-signal') {
-      if (msg.to !== identity.publicKey || msg.from === identity.publicKey) return;
-      params.onRtcSignal?.({
-        from: msg.from,
-        to: msg.to,
-        payload: msg.payload,
-      });
-    }
   };
 
   const handleNostrEvent = async (evt: NostrEvent) => {
@@ -505,14 +487,6 @@ export function connectNostrRoom(params: {
         type: 'presence',
         clientId: identity.publicKey,
         name: currentName,
-      });
-    },
-    sendRtcSignal(to: string, payload: unknown) {
-      void publishRawEphemeral({
-        type: 'rtc-signal',
-        from: identity.publicKey,
-        to,
-        payload,
       });
     },
     disconnect() {

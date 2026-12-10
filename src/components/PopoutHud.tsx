@@ -247,34 +247,24 @@ export const PopoutHud = memo(function PopoutHud({
             <ol className="popout-items" role="list">
               {upNextTopics.map((topic, index) => (
                 <li key={topic.id}>
-                  {canPassStick ? (
-                    <button
-                      type="button"
-                      className="popout-item-btn"
-                      title={`Give talking stick to ${topic.authorName}`}
-                      onClick={() => onPassStickTo(topic.id)}
+                  <button
+                    type="button"
+                    className="popout-item-btn"
+                    title={`Give talking stick to ${topic.authorName}`}
+                    onClick={() => onPassStickTo(topic.id)}
+                  >
+                    <span className="popout-item-idx">#{index + 1}</span>
+                    <span className="popout-item-content">
+                      <span className="popout-item-author">{topic.authorName}</span>
+                      <span className="popout-item-text">{topic.text}</span>
+                    </span>
+                    <span
+                      className="material-symbols-outlined popout-item-arrow"
+                      aria-hidden="true"
                     >
-                      <span className="popout-item-idx">#{index + 1}</span>
-                      <span className="popout-item-content">
-                        <span className="popout-item-author">{topic.authorName}</span>
-                        <span className="popout-item-text">{topic.text}</span>
-                      </span>
-                      <span
-                        className="material-symbols-outlined popout-item-arrow"
-                        aria-hidden="true"
-                      >
-                        arrow_forward
-                      </span>
-                    </button>
-                  ) : (
-                    <div className="popout-item-row">
-                      <span className="popout-item-idx">#{index + 1}</span>
-                      <span className="popout-item-content">
-                        <span className="popout-item-author">{topic.authorName}</span>
-                        <span className="popout-item-text">{topic.text}</span>
-                      </span>
-                    </div>
-                  )}
+                      arrow_forward
+                    </span>
+                  </button>
                 </li>
               ))}
             </ol>

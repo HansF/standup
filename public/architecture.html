@@ -535,11 +535,10 @@
           Standup Stick is a completely static, serverless web application. There is no application
           database, no user account system, and no central signaling server. Every room is defined
           solely by a random secret stored in the browser's URL fragment (<code>#xxxx-xxxx-xxxx</code>),
-          which never leaves the client in HTTP requests. All collaborative state, presence, and
-          WebRTC signaling are encrypted client-side with <strong>AES-256-GCM</strong> and synced
-          over public <strong>Nostr port-443 WebSocket relays</strong>, while optional audio,
-          video, and screen-sharing streams flow directly browser-to-browser over
-          <strong>DTLS-SRTP WebRTC</strong>.
+          which never leaves the client in HTTP requests. All collaborative state and presence are
+          encrypted client-side with <strong>AES-256-GCM</strong> and synced over public
+          <strong>Nostr port-443 WebSocket relays</strong> — or turn Nostr off completely to sync
+          directly over your local network via serverless <strong>WebRTC DataChannels</strong>.
         </p>
 
         <div class="summary-grid">
@@ -581,13 +580,13 @@
 
           <div class="summary-tile peach">
             <h3>
-              <span class="material-symbols-outlined" aria-hidden="true">videocam</span>
-              Direct WebRTC Mesh &amp; Local Blur
+              <span class="material-symbols-outlined" aria-hidden="true">lan</span>
+              Serverless Direct LAN P2P
             </h3>
             <p>
-              Media uses Perfect Negotiation over a full peer-to-peer WebRTC mesh with 25ms ICE
-              batching and public STUN. Optional background blur runs 100% on-device via MediaPipe
-              segmentation and a WebGL renderer.
+              Toggle Nostr off to run with zero external connections. Colleagues on the same LAN can
+              sync topics directly over DTLS-encrypted WebRTC DataChannels using a one-time
+              copy-paste invite/answer handshake.
             </p>
           </div>
         </div>
@@ -597,7 +596,7 @@
           <a href="#crypto">2. Cryptography &amp; URL Fragment</a>
           <a href="#nostr">3. Nostr Port-443 Transport</a>
           <a href="#crdt">4. Yjs CRDT &amp; Offline State</a>
-          <a href="#webrtc">5. WebRTC Media Mesh &amp; On-Device Blur</a>
+          <a href="#webrtc">5. Serverless Direct LAN P2P</a>
           <a href="#threat-model">6. Threat Model &amp; Trade-offs</a>
         </nav>
       </section>
@@ -611,9 +610,9 @@
 
         <p>
           The static host serves only immutable HTML, CSS, and JavaScript bundles. Once loaded, the
-          browser operates as an autonomous peer communicating across two distinct planes: an
-          <strong>encrypted control &amp; state plane</strong> over Nostr relays, and a
-          <strong>direct peer-to-peer media plane</strong> over WebRTC.
+          browser operates as an autonomous peer syncing encrypted Yjs CRDT updates over either
+          <strong>public Nostr port-443 relays</strong> or (when Nostr is toggled off) a
+          <strong>direct LAN WebRTC DataChannel</strong>.
         </p>
 
         <div class="diagram-box" aria-label="System architecture diagram">
@@ -622,7 +621,8 @@
 │  URL: https://host/#3zq2-cya5-m7cm  │         │  URL: https://host/#3zq2-cya5-m7cm  │
 │                                     │         │                                     │
 │  ┌─────────────┐   ┌─────────────┐  │         │  ┌─────────────┐   ┌─────────────┐  │
-│  │  Y.Doc CRDT │◄─►│  IndexedDB  │  │         │  │  Y.Doc CRDT │◄─►│  IndexedDB  │  │
+│  │  Y.Doc CRDT │◄─►│ IndexedDB + │  │         │  │  Y.Doc CRDT │◄─►│ IndexedDB + │  │
+│  │             │   │ localStorage│  │         │  │             │   │ localStorage│  │
 │  └──────┬──────┘   └─────────────┘  │         │  └──────┬──────┘   └─────────────┘  │
 │         │  AES-256-GCM (96-bit IV)  │         │         │  AES-256-GCM (96-bit IV)  │
 │  ┌──────▼────────────────────────┐  │         │  ┌──────▼────────────────────────┐  │
@@ -636,13 +636,12 @@
 │  Public Nostr Relay Pool (5 redundant relays: damus, nos.lol, primal, mom, snort)   │
 │  Sees ONLY: ['t', roomTag (128-bit hash)], ephemeral pubkey, AES-GCM ciphertext     │
 └─────────────────────────────────────────────────────────────────────────────────────┘
-          ▲                                               ▲
-          │         Encrypted SDP / ICE signaling         │
-          │                                               │
-┌─────────┴───────────────────────────┐         ┌─────────┴───────────────────────────┐
-│  Peer A WebRTC (DTLS-SRTP Media)    │◄═══════►│  Peer B WebRTC (DTLS-SRTP Media)    │
-│  Camera + Mic + Screen + WebGL Blur │  Direct │  Camera + Mic + Screen + WebGL Blur │
-│  (STUN NAT traversal only)          │   P2P   │  (STUN NAT traversal only)          │
+
+   — OR with Nostr Off (zero external relays, LAN-only) —
+
+┌─────────────────────────────────────┐  Direct ┌─────────────────────────────────────┐
+│  Peer A WebRTC DataChannel (DTLS)   │◄═══════►│  Peer B WebRTC DataChannel (DTLS)   │
+│  Manual standup-p2p: offer/answer   │   LAN   │  (iceServers: [] — zero STUN/cloud) │
 └─────────────────────────────────────┘         └─────────────────────────────────────┘</code></pre>
         </div>
       </section>
@@ -688,9 +687,9 @@ aesKey  = importKey("raw", SHA-256("standup-nostr-aes-v1:" + roomCode),  // 256-
         <h3>Authenticated Encryption Envelope</h3>
         <ul>
           <li>
-            Every outgoing binary Yjs update, JSON presence heartbeat, and WebRTC signaling message
-            is encrypted with <strong>AES-256-GCM</strong> and a freshly generated 96-bit
-            (<code>12-byte</code>) CSPRNG IV.
+            Every outgoing binary Yjs update and JSON presence heartbeat is encrypted with
+            <strong>AES-256-GCM</strong> and a freshly generated 96-bit (<code>12-byte</code>)
+            CSPRNG IV.
           </li>
           <li>
             Ciphertexts are serialized as a versioned envelope
@@ -757,10 +756,8 @@ aesKey  = importKey("raw", SHA-256("standup-nostr-aes-v1:" + roomCode),  // 256-
                 <td>Ephemeral (forwarded live, not stored)</td>
                 <td><code>['t', roomTag]</code></td>
                 <td>
-                  JSON messages: <code>yjs</code> (base64 CRDT deltas), <code>presence</code>
-                  (15s heartbeat, 45s TTL, <code>wantSync</code> catch-up, <code>leaving</code>),
-                  and targeted <code>rtc-signal</code> envelopes (<code>from</code> →
-                  <code>to</code>).
+                  JSON messages: <code>yjs</code> (base64 CRDT deltas) and <code>presence</code>
+                  (15s heartbeat, 45s TTL, <code>wantSync</code> catch-up, <code>leaving</code>).
                 </td>
               </tr>
               <tr>
@@ -822,51 +819,34 @@ aesKey  = importKey("raw", SHA-256("standup-nostr-aes-v1:" + roomCode),  // 256-
         </ul>
       </section>
 
-      <!-- 5. WebRTC Media Mesh -->
+      <!-- 5. Serverless Direct LAN P2P -->
       <section id="webrtc" class="arch-section">
         <div class="section-heading">
           <span class="section-num">05</span>
-          <h2>Browser-to-Browser WebRTC Mesh &amp; On-Device Blur</h2>
+          <h2>Serverless Direct LAN P2P (Optional No-Nostr Mode)</h2>
         </div>
 
         <p>
-          Optional audio, camera, and screen sharing (<code>src/lib/rtcMesh.ts</code>) operate in a
-          direct peer-to-peer full mesh. No media frames ever touch a Nostr relay or third-party
-          media server.
+          When <strong>Nostr</strong> is switched off in the footer (or via <code>?local=1</code>),
+          Standup Stick opens zero external WebSocket connections. Teammates on the same local
+          network can still sync live using <code>src/lib/directP2p.ts</code>:
         </p>
 
         <ul>
           <li>
-            <strong>Perfect Negotiation</strong>: Each peer pair deterministically assigns a
-            <code>polite</code> vs. <code>impolite</code> role by lexicographically comparing their
-            Nostr public keys, eliminating SDP glare when both peers renegotiate tracks at the same
-            time.
+            <strong>Zero external servers</strong>: Initializes
+            <code>new RTCPeerConnection({ iceServers: [] })</code> so ICE gathers only local
+            network host/mDNS candidates — no Nostr relays, no STUN, and no TURN servers.
           </li>
           <li>
-            <strong>Batched encrypted signaling</strong>: ICE candidates are coalesced over a
-            <code>25ms</code> window (<code>ice-batch</code>) and sent inside AES-256-GCM encrypted
-            Nostr Kind <code>20078</code> events alongside lightweight track metadata
-            (<code>camStreamId</code>, <code>screenStreamId</code>, mute states).
+            <strong>One-step copy-paste handshake</strong>: ICE candidates are bundled directly
+            into a compact <code>standup-p2p:...</code> invite code and answer code exchanged once
+            in chat.
           </li>
           <li>
-            <strong>NAT traversal &amp; media encryption</strong>: Uses public STUN servers
-            (<code>stun.l.google.com:19302</code>, <code>stun1.l.google.com:19302</code>,
-            <code>stun.cloudflare.com:3478</code>) for address discovery. All RTP audio/video
-            packets are encrypted end-to-end by WebRTC's mandatory <strong>DTLS-SRTP</strong>.
-          </li>
-          <li>
-            <strong>Adaptive sender tuning</strong>: Camera senders set
-            <code>contentHint = 'motion'</code> capped at <code>1.2 Mbps</code> /
-            <code>30 fps</code>; screen-share senders set <code>contentHint = 'detail'</code> with
-            <code>degradationPreference = 'maintain-resolution'</code> capped at
-            <code>2.0 Mbps</code> for crisp code and slide legibility.
-          </li>
-          <li>
-            <strong>100% On-Device Background Blur</strong>: Enabling background blur lazily loads
-            <code>@mediapipe/tasks-vision</code> selfie segmentation and composites the blurred
-            background in a local WebGL shader pipeline (<code>src/lib/backgroundBlur.ts</code>,
-            <code>src/lib/webglBlurRenderer.ts</code>) before handing the processed
-            <code>MediaStreamTrack</code> to WebRTC.
+            <strong>DTLS-encrypted DataChannel &amp; hub forwarding</strong>: Once connected,
+            Yjs CRDT state and presence sync directly browser-to-browser over WebRTC's mandatory
+            DTLS encryption, and one peer can forward updates across multiple connected colleagues.
           </li>
         </ul>
       </section>
@@ -892,26 +872,27 @@ aesKey  = importKey("raw", SHA-256("standup-nostr-aes-v1:" + roomCode),  // 256-
                 <td><strong>Static Web Host / CDN</strong></td>
                 <td>Standard page asset requests (HTML/JS/CSS) and client IP.</td>
                 <td>
-                  Room code (stays in <code>#</code> fragment), participant names, topics, votes,
-                  and media.
+                  Room code (stays in <code>#</code> fragment), participant names, topics, and
+                  votes.
                 </td>
               </tr>
               <tr>
-                <td><strong>Public Nostr Relays</strong></td>
+                <td><strong>Public Nostr Relays (when Nostr is On)</strong></td>
                 <td>
                   Client IP, event timestamps, ciphertext byte lengths, ephemeral per-tab pubkeys,
                   and the 128-bit opaque <code>roomTag</code>.
                 </td>
                 <td>
-                  Room code, topic text, speaker names, presence details, and WebRTC SDP/ICE
-                  payloads (all AES-256-GCM encrypted).
+                  Room code, topic text, speaker names, and presence details (all AES-256-GCM
+                  encrypted).
                 </td>
               </tr>
               <tr>
-                <td><strong>STUN Servers (when video is On)</strong></td>
-                <td>Peer public IP/port binding requests during ICE discovery.</td>
+                <td><strong>Local-Only / Direct P2P Mode (Nostr Off)</strong></td>
+                <td>Zero third-party servers contacted.</td>
                 <td>
-                  Room identity, topics, and all audio/video/screen content (DTLS-SRTP P2P).
+                  All topics stay in browser storage and optional direct LAN WebRTC DataChannels
+                  (DTLS encrypted).
                 </td>
               </tr>
             </tbody>
@@ -919,12 +900,10 @@ aesKey  = importKey("raw", SHA-256("standup-nostr-aes-v1:" + roomCode),  // 256-
         </div>
 
         <div class="callout">
-          <strong>Intentional architectural trade-offs:</strong> Because Standup Stick uses no
-          central TURN media relay, strict symmetric NATs or UDP-blocked firewalls may prevent
-          direct WebRTC video even while port-443 Nostr topic syncing continues normally. Likewise,
-          anyone who receives the full <code>#room-code</code> invite link can decrypt room
-          traffic—treat the invite link as a shared team secret, and click
-          <strong>New room</strong> whenever you want a fresh cryptographic key.
+          <strong>Intentional architectural trade-offs:</strong> Anyone who receives the full
+          <code>#room-code</code> invite link can decrypt room traffic — treat the invite link as a
+          shared team secret, and click <strong>New room</strong> whenever you want a fresh
+          cryptographic key.
         </div>
       </section>
 

@@ -23,7 +23,6 @@ export interface SessionState {
   stickStartedAt: number | null;
   moveOnVotes: string[];
   lastNotice: NoticeRecord | null;
-  videoEnabled: boolean;
 }
 
 export interface StandupSnapshot {
@@ -116,7 +115,6 @@ export function readStandupSnapshot(doc: Y.Doc): StandupSnapshot {
   const rawStartedAt = sessionMap.get('stickStartedAt');
   const rawVotes = sessionMap.get('moveOnVotes');
   const rawNotice = sessionMap.get('lastNotice');
-  const videoEnabled = sessionMap.get('videoEnabled') === true;
 
   const activeTopicId = typeof rawActiveId === 'string' ? rawActiveId : null;
   const activeTopic =
@@ -149,15 +147,8 @@ export function readStandupSnapshot(doc: Y.Doc): StandupSnapshot {
       stickStartedAt: typeof rawStartedAt === 'number' ? rawStartedAt : null,
       moveOnVotes,
       lastNotice,
-      videoEnabled,
     },
   };
-}
-
-export function setVideoEnabled(doc: Y.Doc, enabled: boolean): void {
-  doc.transact(() => {
-    getSessionMap(doc).set('videoEnabled', enabled);
-  }, REMOTE_OR_LOCAL_ORIGIN);
 }
 
 export function addTopic(
