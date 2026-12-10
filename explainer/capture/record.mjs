@@ -1,0 +1,24 @@
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+const DIR = '/home/hans/standup/explainer/capture/rec'; fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR + '/f', { recursive: true });
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome-stable', args: ['--autoplay-policy=no-user-gesture-required'] });
+const ctx = await b.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, permissions: ['clipboard-read','clipboard-write'] });
+const p = await ctx.newPage();
+await p.goto('http://localhost:5179/demo/index.html'); await p.waitForTimeout(5000);
+const cdp = await ctx.newCDPSession(p);
+const frames = []; let n = 0;
+cdp.on('Page.screencastFrame', async (e) => {
+  const f = `f/${String(n++).padStart(6, '0')}.jpg`; fs.writeFileSync(`${DIR}/${f}`, Buffer.from(e.data, 'base64'));
+  frames.push({ f, t: e.metadata.timestamp }); cdp.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {});
+});
+await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 95, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
+const tStart = Date.now() / 1000;
+await p.waitForTimeout(2500);
+await p.click('#startTour');
+await p.waitForFunction(() => document.getElementById('end') && !document.getElementById('end').classList.contains('gone') && window.__tourLog?.some(x => x.vo === 'vo8'), null, { timeout: 200000 });
+await p.waitForTimeout(9000);
+await cdp.send('Page.stopScreencast');
+const log = await p.evaluate(() => window.__tourLog); const clicks = await p.evaluate(() => window.__clickLog || []);
+fs.writeFileSync(`${DIR}/meta.json`, JSON.stringify({ tStart, frames, log, clicks }, null, 1));
+console.log('frames', frames.length, 'span', (frames.at(-1).t - frames[0].t).toFixed(1), 's'); console.log(log);
+await b.close();

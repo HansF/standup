@@ -1,0 +1,42 @@
+[
+ {
+  "id": "vo1",
+  "title": "Haak",
+  "text": "Een ochtendstand-up zou geen extra login, geen extra werkruimte en geen gespreksleider moeten vragen. Maak kennis met Standup Stick: een rustig stand-upbord dat begint met één privélink."
+ },
+ {
+  "id": "vo2",
+  "title": "Een ingeving om drie uur",
+  "text": "Schiet je om drie uur 's middags iets te binnen? Zet het erin en sluit je browser. Je kamer en je onderwerpen wachten op je eigen toestel, en synchroniseren zodra je collega's aansluiten."
+ },
+ {
+  "id": "vo3",
+  "title": "De spreekstok",
+  "text": "Is iedereen er? Dan kan iedereen de stand-up starten. Wie de spreekstok heeft, heeft het woord, met een rustige tempobalk van vijf minuten."
+ },
+ {
+  "id": "vo4",
+  "title": "Doorgeven",
+  "text": "Klaar met je onderwerp? Geef de stok door, of tik op een kaartje om te kiezen wie volgt. Loopt een onderwerp uit? Dan stemt het team om af te ronden, en het wordt geparkeerd voor later."
+ },
+ {
+  "id": "vo5",
+  "title": "Pop-out en smartphone",
+  "text": "Deel je je scherm? Open een klein venster dat boven je andere apps zweeft: wie spreekt, wat volgt en wat klaar is. Op je smartphone zit elke knop onder je duim."
+ },
+ {
+  "id": "vo6",
+  "title": "Samenvatting",
+  "text": "Klaar? Kopieer met één klik een samenvatting voor Teams of Slack: wat besproken is, wat geparkeerd staat en wat nog wacht."
+ },
+ {
+  "id": "vo7",
+  "title": "Privacy",
+  "text": "Geen accounts en geen backend. De kamercode staat achter het hekje in de link, dus de webserver krijgt hem nooit te zien. Elke wijziging wordt met AES-256 versleuteld voor ze een publieke Nostr-relay raakt. Of zet Nostr uit, wissel een code uit en verbind rechtstreeks via je lokale netwerk."
+ },
+ {
+  "id": "vo8",
+  "title": "Slot",
+  "text": "Eén link. Gelijke stemmen. Geen accounts. Start je volgende stand-up met Standup Stick."
+ }
+]

@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#FFFBF5" />
+<title>Standup Stick — interactieve demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --cream: #FFFBF5; --ink: #1d1a24; --muted: #6b6475; --coral: #d23f3f; --coral-soft: #ffd9d6;
+    --mint: #c9f5df; --sky: #dcefff; --amber: #ffe6a8; --line: #eadfd2;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #f4ede3; color: var(--ink); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; overflow: hidden; }
+  #viewport { position: fixed; inset: 0; display: grid; place-items: center; }
+  #stage { position: relative; width: 1600px; height: 900px; transform-origin: center center; flex: none; }
+
+  /* ---------- devices ---------- */
+  .laptop { position: absolute; left: 36px; top: 88px; width: 1000px; }
+  .browser { background: #fff; border-radius: 18px; box-shadow: 0 2px 0 #e4d8c8, 0 30px 60px -30px rgba(60,40,20,.35); border: 1px solid var(--line); overflow: hidden; }
+  .chrome { height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: #f7f1e8; border-bottom: 1px solid var(--line); }
+  .dots { display: flex; gap: 7px; } .dots i { width: 11px; height: 11px; border-radius: 50%; background: #e3d6c5; display: block; }
+  .urlbar { flex: 1; height: 28px; border-radius: 14px; background: #fff; border: 1px solid var(--line); display: flex; align-items: center; padding: 0 14px; font: 500 13px 'Source Code Pro', monospace; color: var(--muted); gap: 2px; }
+  .urlbar .hash { color: #1565a8; background: transparent; border-radius: 6px; padding: 1px 3px; transition: background .3s, box-shadow .3s; }
+  .urlbar .hash.lit { background: #dcefff; box-shadow: 0 0 0 2px #7cc0f5; }
+  .screen { position: relative; width: 1000px; height: 616px; overflow: hidden; background: var(--cream); }
+  .screen iframe { width: 1280px; height: 789px; transform: scale(.78125); transform-origin: 0 0; border: 0; display: block; }
+  .owner { position: absolute; top: -34px; left: 6px; font: 600 15px 'Fredoka', sans-serif; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .owner b { color: var(--ink); }
+  .clock { position: absolute; top: -40px; right: 0; font: 600 18px 'Source Code Pro', monospace; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; display: flex; gap: 8px; align-items: center; opacity: 0; transition: opacity .4s; }
+  .clock.on { opacity: 1; }
+  .night { position: absolute; inset: 0; background: #1f1b2e; color: #f6efe6; display: grid; place-items: center; text-align: center; opacity: 0; pointer-events: none; transition: opacity .6s; font-family: 'Fredoka', sans-serif; }
+  .night.on { opacity: 1; }
+  .night .big { font-size: 40px; font-weight: 600; } .night .small { font-size: 18px; opacity: .7; margin-top: 8px; font-family: 'Plus Jakarta Sans'; }
+
+  .phone { position: absolute; top: 88px; width: 258px; }
+  .phone.maya { left: 1068px; } .phone.sam { left: 1336px; top: 120px; }
+  .handset { width: 258px; height: 520px; border-radius: 38px; background: #24202c; padding: 9px; box-shadow: 0 30px 60px -30px rgba(40,25,10,.5); }
+  .handset .glass { position: relative; width: 240px; height: 502px; border-radius: 30px; overflow: hidden; background: var(--cream); }
+  .handset iframe { width: 390px; height: 816px; transform: scale(.6154); transform-origin: 0 0; border: 0; display: block; }
+  .waiting { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); font: 500 15px 'Plus Jakarta Sans'; padding: 20px; background: var(--cream); transition: opacity .5s; }
+  .waiting.gone { opacity: 0; pointer-events: none; }
+  .waiting .zz { font: 600 22px 'Fredoka'; color: #b9ab98; margin-bottom: 6px; }
+
+  .mini { position: absolute; left: 700px; top: 150px; width: 300px; border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 24px 50px -16px rgba(40,25,10,.45), 0 0 0 1px var(--line); opacity: 0; transform: translateY(16px) scale(.96); transition: opacity .45s, transform .45s cubic-bezier(.2,.9,.3,1.2); pointer-events: none; z-index: 5; }
+  .mini.on { opacity: 1; transform: none; pointer-events: auto; }
+  .mini .bar { height: 28px; background: #f7f1e8; border-bottom: 1px solid var(--line); font: 600 12px 'Plus Jakarta Sans'; color: var(--muted); display: flex; align-items: center; padding: 0 12px; gap: 6px; }
+  .mini .body { width: 300px; height: 470px; overflow: hidden; }
+  .mini iframe { width: 348px; height: 545px; transform: scale(.862); transform-origin: 0 0; border: 0; }
+
+  /* ---------- tour chrome ---------- */
+  .callout { position: absolute; left: 36px; top: 14px; font: 600 17px 'Fredoka', sans-serif; color: var(--coral); display: flex; gap: 10px; align-items: center; min-height: 30px; }
+  .callout span { background: #fff; border: 1.5px solid var(--coral-soft); border-radius: 999px; padding: 4px 14px; opacity: 0; transform: translateY(-6px); transition: opacity .35s, transform .35s; }
+  .callout span.on { opacity: 1; transform: none; }
+  .brand { position: absolute; right: 36px; top: 16px; font: 700 20px 'Fredoka'; display: flex; align-items: center; gap: 10px; }
+  .brand .mark { width: 30px; height: 30px; border-radius: 50%; background: var(--coral-soft); display: grid; place-items: center; color: var(--coral); font-size: 16px; }
+
+  .dock { position: absolute; left: 36px; right: 36px; bottom: 22px; height: 116px; background: #fff; border: 1px solid var(--line); border-radius: 22px; display: grid; grid-template-columns: 74px 1fr; gap: 18px; padding: 16px 20px; box-shadow: 0 20px 40px -30px rgba(60,40,20,.4); }
+  .play { width: 74px; height: 74px; border-radius: 50%; border: 0; background: var(--coral); color: #fff; cursor: pointer; display: grid; place-items: center; align-self: center; transition: transform .15s; }
+  .play:hover { transform: scale(1.05); } .play svg { width: 30px; height: 30px; }
+  .dock-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .chapters { display: flex; gap: 8px; }
+  .chap { flex: 1; border: 1.5px solid var(--line); background: var(--cream); border-radius: 12px; padding: 6px 10px; font: 600 13px 'Plus Jakarta Sans'; color: var(--muted); cursor: pointer; text-align: left; position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .chap .fill { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--coral); width: 0; }
+  .chap.active { border-color: var(--coral); color: var(--ink); background: #fff; }
+  .chap.done .fill { width: 100%; opacity: .35; }
+  .caption { font: 500 18px/1.35 'Plus Jakarta Sans'; color: var(--ink); min-height: 48px; }
+  .caption .hint { color: var(--muted); }
+
+  /* ---------- cursor & spotlight ---------- */
+  #cursor { position: absolute; left: 0; top: 0; width: 28px; height: 28px; z-index: 20; pointer-events: none; transition: transform .7s cubic-bezier(.45,.05,.25,1), opacity .3s; opacity: 0; filter: drop-shadow(0 3px 4px rgba(0,0,0,.25)); }
+  #cursor.on { opacity: 1; }
+  #cursor .ripple { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--coral); opacity: 0; }
+  #cursor.click .ripple { animation: ripple .5s ease-out; }
+  @keyframes ripple { from { transform: scale(.4); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+  #ring { position: absolute; z-index: 15; pointer-events: none; border-radius: 16px; box-shadow: 0 0 0 3px var(--coral), 0 0 0 9px rgba(210,63,63,.18); opacity: 0; transition: all .45s cubic-bezier(.3,.8,.3,1); }
+  #ring.on { opacity: 1; }
+
+  /* ---------- overlays ---------- */
+  .overlay { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(255,251,245,.86); backdrop-filter: blur(6px); transition: opacity .5s; }
+  .overlay.gone { opacity: 0; pointer-events: none; }
+  .card { text-align: center; max-width: 820px; }
+  .card h1 { font: 700 64px/1.05 'Fredoka'; margin: 0 0 14px; letter-spacing: -.5px; }
+  .card h1 em { color: var(--coral); font-style: normal; }
+  .card p { font-size: 21px; color: var(--muted); margin: 0 0 30px; line-height: 1.45; }
+  .btns { display: flex; gap: 14px; justify-content: center; }
+  .btn { border: 0; border-radius: 999px; padding: 16px 28px; font: 600 19px 'Plus Jakarta Sans'; cursor: pointer; text-decoration: none; display: inline-flex; gap: 10px; align-items: center; }
+  .btn.primary { background: var(--coral); color: #fff; } .btn.ghost { background: #fff; color: var(--ink); border: 1.5px solid var(--line); }
+  .end h1 { font-size: 76px; }
+  .end .url { font: 600 22px 'Source Code Pro'; color: var(--coral); margin-bottom: 28px; }
+  .loading { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: var(--cream); font: 600 20px 'Fredoka'; color: var(--muted); transition: opacity .4s; }
+  .loading.gone { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage">
+  <div class="callout" id="callout"></div>
+  <div class="brand"><div class="mark">❙❙</div>Standup Stick <span style="font:500 15px 'Plus Jakarta Sans';color:var(--muted)">· interactieve demo</span></div>
+
+  <div class="laptop">
+    <div class="owner">💻 <b>Hans</b> op zijn laptop</div>
+    <div class="clock" id="clock">🕒 <span id="clockText">15:15</span></div>
+    <div class="browser">
+      <div class="chrome"><div class="dots"><i></i><i></i><i></i></div>
+        <div class="urlbar">hansf.github.io/standup/<span class="hash" id="urlHash">#…</span></div></div>
+      <div class="screen"><iframe id="f-hans" title="Hans" allow="clipboard-write"></iframe>
+        <div class="night" id="night"><div><div class="big">🌙 Browser gesloten</div><div class="small">De onderwerpen staan veilig op het toestel van Hans…</div></div></div>
+      </div>
+    </div>
+    <div class="mini" id="mini"><div class="bar">▣ Mini-venster · zweeft boven je apps</div><div class="body"><iframe id="f-hud" title="Mini HUD"></iframe></div></div>
+  </div>
+
+  <div class="phone maya"><div class="owner">📱 <b>Maya</b></div><div class="handset"><div class="glass">
+    <iframe id="f-maya" title="Maya" allow="clipboard-write"></iframe><div class="waiting" id="w-maya"><div><div class="zz">nog niet hier</div>Maya opent de link morgenochtend</div></div></div></div></div>
+  <div class="phone sam"><div class="owner">📱 <b>Sam</b></div><div class="handset"><div class="glass">
+    <iframe id="f-sam" title="Sam" allow="clipboard-write"></iframe><div class="waiting" id="w-sam"><div><div class="zz">nog niet hier</div>Sam opent de link morgenochtend</div></div></div></div></div>
+
+  <div class="dock">
+    <button class="play" id="play" aria-label="Afspelen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+    <div class="dock-main">
+      <div class="chapters" id="chapters"></div>
+      <div class="caption" id="caption"></div>
+    </div>
+  </div>
+
+  <div id="ring"></div>
+  <div id="cursor"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M4 2l16 9.5-7 1.6-3.6 6.9z" fill="#fff" stroke="#1d1a24" stroke-width="1.6" stroke-linejoin="round"/></svg><div class="ripple"></div></div>
+
+  <div class="overlay" id="intro"><div class="card">
+    <h1>Een stand-up zonder <em>login</em>.</h1>
+    <p>Hieronder draaien drie echte Standup Stick-schermen naast elkaar: Hans op zijn laptop, Maya en Sam op hun smartphone.<br>Volg de rondleiding van anderhalve minuut, of klik zelf rond.</p>
+    <div class="btns"><button class="btn primary" id="startTour">▶ Start de rondleiding</button><button class="btn ghost" id="explore">Zelf rondklikken</button></div>
+  </div></div>
+  <div class="overlay gone end" id="end"><div class="card">
+    <h1>Eén link. Gelijke stemmen.<br><em>Geen accounts.</em></h1>
+    <div class="url">hansf.github.io/standup</div>
+    <div class="btns"><a class="btn primary" href="../" target="_blank" rel="noopener">Start je eigen stand-up</a><button class="btn ghost" id="replay">↺ Opnieuw bekijken</button></div>
+  </div></div>
+  <div class="loading" id="loading">Drie schermen opstarten…</div>
+</div></div>
+
+<script>
+(() => {
+  // ---------- stage scaling ----------
+  const stage = document.getElementById('stage');
+  let S = 1;
+  function fit() { S = Math.min(innerWidth / 1600, innerHeight / 900); stage.style.transform = `scale(${S})`; }
+  addEventListener('resize', fit); fit();
+
+  // ---------- helpers ----------
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const frames = { Hans: $('f-hans'), Maya: $('f-maya'), Sam: $('f-sam') };
+  const ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz';
+  const KEYS = ['standup:userName', 'standup:nostrEnabled', 'standup:lastRoomCode'];
+  const original = {}; for (const k of KEYS) original[k] = localStorage.getItem(k);
+  function restoreKeys() { for (const k of KEYS) original[k] == null ? localStorage.removeItem(k) : localStorage.setItem(k, original[k]); }
+  addEventListener('pagehide', restoreKeys);
+  let room = '';
+  function newRoom() {
+    const b = crypto.getRandomValues(new Uint8Array(12)); let c = '';
+    for (const x of b) c += ALPHABET[x % ALPHABET.length];
+    room = `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}`;
+    $('urlHash').textContent = '#' + room;
+  }
+  const APP = new URL('../', location.href).href;
+
+  // Each frame reads its name from localStorage once at start-up, so load them one at a time.
+  let loadChain = Promise.resolve(), loadCount = 0; const identities = {};
+  function loadFrame(frame, name, query = '', keepIdentity = false) {
+    loadChain = loadChain.then(() => new Promise((resolve) => {
+      localStorage.setItem('standup:userName', name);
+      localStorage.setItem('standup:nostrEnabled', 'false');
+      // Each screen needs its own peer identity (iframes share the tab's sessionStorage).
+      // keepIdentity: Hans's overnight reload keeps his identity, as the app intends after its start-order fix.
+      if (keepIdentity && identities[name]) sessionStorage.setItem('standup:nostrSk', identities[name]); else sessionStorage.removeItem('standup:nostrSk');
+      const done = () => { frame.removeEventListener('load', done); setTimeout(() => { if (!query) identities[name] = sessionStorage.getItem('standup:nostrSk'); restoreKeys(); resolve(); }, 900); };
+      frame.addEventListener('load', done);
+      const q = new URLSearchParams(query.replace(/^\?/, '')); q.set('demo', String(++loadCount));
+      frame.src = `${APP}?${q}#${room}`;
+    }));
+    return loadChain;
+  }
+  const doc = (name) => frames[name].contentDocument;
+  function findButton(name, re) {
+    const d = doc(name); if (!d) return null;
+    return [...d.querySelectorAll('button, [role="button"], [role="switch"], a')].find((b) => re.test(b.textContent.trim()) && b.offsetParent !== null) || null;
+  }
+  function findCard(name, text) {
+    const d = doc(name); if (!d) return null;
+    return [...d.querySelectorAll('.topic-bubble')].find((c) => c.textContent.includes(text)) || null;
+  }
+  function frameOf(el) { return Object.values(frames).concat($('f-hud')).find((f) => f.contentDocument === el.ownerDocument); }
+  function stageRect(el) {
+    const f = frameOf(el); const fr = f.getBoundingClientRect(); const st = stage.getBoundingClientRect();
+    const k = fr.width / f.offsetWidth; const r = el.getBoundingClientRect();
+    return { x: (fr.left + r.left * k - st.left) / S, y: (fr.top + r.top * k - st.top) / S, w: (r.width * k) / S, h: (r.height * k) / S };
+  }
+  function domRect(el) {
+    const r = el.getBoundingClientRect(), st = stage.getBoundingClientRect();
+    return { x: (r.left - st.left) / S, y: (r.top - st.top) / S, w: r.width / S, h: r.height / S };
+  }
+
+  // ---------- cursor, ring, callouts ----------
+  const cursor = $('cursor'), ring = $('ring');
+  let fast = false;
+  async function moveTo(el, inFrame = true) {
+    if (!el) return null;
+    if (inFrame) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await sleep(fast ? 0 : 60);
+    const r = inFrame ? stageRect(el) : domRect(el);
+    if (!fast) { cursor.classList.add('on'); cursor.style.transform = `translate(${r.x + r.w * 0.55}px, ${r.y + r.h * 0.55}px)`; await sleep(720); }
+    return r;
+  }
+  async function click(el) {
+    if (!el) return;
+    await moveTo(el);
+    if (!fast) { cursor.classList.remove('click'); void cursor.offsetWidth; cursor.classList.add('click'); }
+    el.click();
+    if (!fast) (window.__clickLog ||= []).push(Date.now() / 1000); // used by the video recorder
+    await sleep(fast ? 250 : 150);
+  }
+  function spot(el, inFrame = true, pad = 8) {
+    if (fast) return;
+    if (!el) { ring.classList.remove('on'); return; }
+    if (inFrame) el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const r = inFrame ? stageRect(el) : domRect(el);
+    Object.assign(ring.style, { left: r.x - pad + 'px', top: r.y - pad + 'px', width: r.w + pad * 2 + 'px', height: r.h + pad * 2 + 'px' });
+    ring.classList.add('on');
+  }
+  const unspot = () => ring.classList.remove('on');
+  function callout(...parts) {
+    const c = $('callout'); c.innerHTML = '';
+    parts.forEach((p, i) => { const s = document.createElement('span'); s.textContent = p; c.append(s); setTimeout(() => s.classList.add('on'), fast ? 0 : 120 + i * 350); });
+  }
+  async function typeInto(name, text) {
+    const d = doc(name); const el = d.getElementById('standup-topic'); if (!el) return;
+    await moveTo(el);
+    const set = Object.getOwnPropertyDescriptor(frames[name].contentWindow.HTMLInputElement.prototype, 'value').set;
+    el.focus({ preventScroll: true });
+    const steps = fast ? [text] : [...text].map((_, i) => text.slice(0, i + 1));
+    for (const v of steps) { set.call(el, v); el.dispatchEvent(new d.defaultView.Event('input', { bubbles: true })); if (!fast) await sleep(38); }
+  }
+  async function addTopic(name, text) {
+    await typeInto(name, text);
+    const btn = [...doc(name).querySelectorAll('button[type="submit"]')].find((b) => /Add topic/.test(b.textContent));
+    await click(btn); doc(name).activeElement?.blur();
+  }
+  async function join(name, topics) {
+    await loadFrame(frames[name], name);
+    $('w-' + name.toLowerCase()).classList.add('gone');
+    const was = fast; fast = true;            // teammates add their topics off-camera
+    for (const t of topics) await addTopic(name, t);
+    fast = was;
+    frames[name].contentWindow.scrollTo(0, 0);
+  }
+  function setClock(t) { $('clock').classList.add('on'); $('clockText').textContent = t; }
+
+  // ---------- the tour ----------
+  const T = {
+    friday: 'Vrijdag deployen: moedig of roekeloos?',
+    coffee: 'Koffiemachine geeft 418: ik ben een theepot',
+    plant: 'De kamerplant zoekt een code owner',
+    db: 'Wie noemde de database final_final_v3?',
+    duck: 'De badeend wil promotie',
+  };
+  const chapters = [
+    { title: 'Eén link', vo: 'vo1', text: 'Een ochtendstand-up zou geen extra login, geen extra werkruimte en geen gespreksleider moeten vragen. Maak kennis met Standup Stick: een rustig stand-upbord dat begint met één privélink.', steps: [
+      [0.2, () => callout('Geen accounts', 'Geen installatie', 'Eén privélink')],
+      [10.9, () => spot(doc('Hans').querySelector('.chip-room'))],
+      [12.6, async () => { unspot(); await click(findButton('Hans', /Copy invite link/)); }],
+    ] },
+    { title: 'Om drie uur', vo: 'vo2', text: "Schiet je om drie uur 's middags iets te binnen? Zet het erin en sluit je browser. Je kamer en je onderwerpen wachten op je eigen toestel, en synchroniseren zodra je collega's aansluiten.", steps: [
+      [0.0, () => { setClock('15:15'); callout('Bewaard op je toestel', 'Synchroniseert zodra het team er is'); }],
+      [2.4, () => addTopic('Hans', T.friday)],
+      [5.0, () => { cursor.classList.remove('on'); $('night').classList.add('on'); }],
+      [5.6, () => setClock('09:00 · de volgende ochtend')],
+      [6.0, () => loadFrame(frames.Hans, 'Hans', '', true)],
+      [7.4, () => { $('night').classList.remove('on'); spot(findCard('Hans', T.friday)); }],
+      [9.3, () => { unspot(); join('Maya', [T.coffee, T.plant]); }],
+      [10.4, () => join('Sam', [T.db, T.duck])],
+    ] },
+    { title: 'De spreekstok', vo: 'vo3', text: 'Is iedereen er? Dan kan iedereen de stand-up starten. Wie de spreekstok heeft, heeft het woord, met een rustige tempobalk van vijf minuten.', steps: [
+      [0.0, () => { $('clock').classList.remove('on'); callout('Iedereen kan starten', 'Vijf minuten per onderwerp'); }],
+      [1.2, () => click(findButton('Hans', /Start stand-up/))],
+      [3.4, () => spot(doc('Hans').querySelector('.stick-card'))],
+      [6.0, () => spot(doc('Hans').querySelector('.vote-panel'))],
+    ] },
+    { title: 'Doorgeven', vo: 'vo4', text: 'Klaar met je onderwerp? Geef de stok door, of tik op een kaartje om te kiezen wie volgt. Loopt een onderwerp uit? Dan stemt het team om af te ronden, en het wordt geparkeerd voor later.', steps: [
+      [0.0, () => { callout('Geef door met één tik', 'Iedereen kan stemmen om af te ronden'); spot(findButton('Hans', /Pass talking stick/)); }],
+      [1.3, async () => { unspot(); await click(findButton('Hans', /Pass talking stick/)); }],
+      [3.3, () => click(findCard('Maya', T.db))],
+      [7.8, () => click(findButton('Hans', /Vote to wrap up/))],
+      [9.2, async () => { unspot(); await click(findButton('Maya', /Vote to wrap up|Wrap/)); }],
+      [11.0, () => spot(doc('Hans').querySelector('.finished-section'))],
+    ] },
+    { title: 'Pop-out & smartphone', vo: 'vo5', text: 'Deel je je scherm? Open een klein venster dat boven je andere apps zweeft: wie spreekt, wat volgt en wat klaar is. Op je smartphone zit elke knop onder je duim.', steps: [
+      [0.0, () => { unspot(); callout('Pop-outvenster (Chrome & Edge)', 'Knoppen onder je duim'); frames.Hans.contentWindow.scrollTo(0, 0); }],
+      [1.6, () => moveTo(findButton('Hans', /Pop out/)).then(() => spot(findButton('Hans', /Pop out/)))],
+      [3.0, () => { unspot(); cursor.classList.remove('on'); $('mini').classList.add('on'); return loadFrame($('f-hud'), 'Hans', '?popout=1'); }],
+      [9.1, () => { $('mini').classList.remove('on'); spot(doc('Sam').querySelector('.mobile-action-bar')); }],
+    ] },
+    { title: 'Samenvatting', vo: 'vo6', text: 'Klaar? Kopieer met één klik een samenvatting voor Teams of Slack: wat besproken is, wat geparkeerd staat en wat nog wacht.', steps: [
+      [0.0, () => { unspot(); $('mini').classList.remove('on'); $('f-hud').src = 'about:blank'; callout('Eén klik', 'Klaar om te plakken in Teams of Slack'); }],
+      [1.0, () => click(findButton('Hans', /Copy recap/))],
+      [2.6, () => spot(doc('Hans').querySelector('.finished-section'))],
+    ] },
+    { title: 'Privacy', vo: 'vo7', text: 'Geen accounts en geen backend. De kamercode staat achter het hekje in de link, dus de webserver krijgt hem nooit te zien. Elke wijziging wordt met AES-256 versleuteld voor ze een publieke Nostr-relay raakt. Of zet Nostr uit, wissel een code uit en verbind rechtstreeks via je lokale netwerk.', steps: [
+      [0.0, () => { unspot(); callout('Geen backend', 'AES-256-GCM end-to-end', 'LAN-modus zonder Nostr'); }],
+      [2.6, () => { $('urlHash').classList.add('lit'); spot($('urlHash'), false, 6); }],
+      [8.3, async () => { unspot(); $('urlHash').classList.remove('lit'); const sw = [...doc('Hans').querySelectorAll('[role="switch"]')].find((s) => /Nostr/.test(s.closest('div,label')?.textContent || '')); await click(sw); }],
+      [10.0, () => spot(doc('Hans').querySelector('.footer-encryption'))],
+      [16.3, async () => { unspot(); const sw = [...doc('Hans').querySelectorAll('[role="switch"]')].find((s) => /Nostr/.test(s.closest('div,label')?.textContent || '')); await click(sw); restoreKeys(); }],
+      [18.0, () => click(findButton('Hans', /Connect peer/))],
+      [21.6, () => { const d = doc('Hans'); d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); (findButton('Hans', /^(Cancel|Close|Annuleer)/i) || d.querySelector('[aria-label*="Close" i]'))?.click(); }],
+    ] },
+    { title: 'Slot', vo: 'vo8', text: 'Eén link. Gelijke stemmen. Geen accounts. Start je volgende stand-up met Standup Stick.', steps: [
+      [0.0, () => { unspot(); cursor.classList.remove('on'); callout(); }],
+      [0.4, () => $('end').classList.remove('gone')],
+    ] },
+  ];
+
+  // ---------- player ----------
+  const audio = new Audio(); audio.preload = 'auto';
+  audio.addEventListener('playing', () => { (window.__tourLog ||= []).push({ ch: current, vo: chapters[current]?.vo, t: Date.now() / 1000, at: audio.currentTime }); }); // used by the video recorder
+  let current = -1, nextStep = 0, playing = false, raf = 0, busy = Promise.resolve();
+  const chapEls = chapters.map((c, i) => {
+    const b = document.createElement('button'); b.className = 'chap'; b.innerHTML = `${i + 1}. ${c.title}<span class="fill"></span>`;
+    b.onclick = () => jumpTo(i); $('chapters').append(b); return b;
+  });
+  function paintChapters() { chapEls.forEach((b, i) => { b.classList.toggle('active', i === current); b.classList.toggle('done', i < current); if (i !== current) b.querySelector('.fill').style.width = ''; }); }
+  function setPlayIcon() { $('play').innerHTML = playing ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>' : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>'; }
+  function tick() {
+    const ch = chapters[current];
+    if (ch) {
+      while (nextStep < ch.steps.length && ch.steps[nextStep][0] <= audio.currentTime) { const fn = ch.steps[nextStep++][1]; busy = busy.then(() => fn()).catch(console.warn); }
+      chapEls[current].querySelector('.fill').style.width = (audio.duration ? (audio.currentTime / audio.duration) * 100 : 0) + '%';
+    }
+    if (playing) raf = requestAnimationFrame(tick);
+  }
+  function startChapter(i) {
+    current = i; nextStep = 0; paintChapters();
+    $('caption').textContent = chapters[i].text;
+    audio.src = `voice/${chapters[i].vo}.mp3`; audio.currentTime = 0;
+    if (playing) audio.play().catch(() => pause());
+  }
+  audio.addEventListener('ended', async () => {
+    const ch = chapters[current];
+    while (nextStep < ch.steps.length) { const fn = ch.steps[nextStep++][1]; busy = busy.then(() => fn()).catch(console.warn); }
+    await busy; await sleep(450);
+    if (current < chapters.length - 1 && playing) startChapter(current + 1); else { playing = false; setPlayIcon(); }
+  });
+  function play() { if (current < 0) startChapter(0); playing = true; setPlayIcon(); audio.play().catch(() => {}); cancelAnimationFrame(raf); tick(); }
+  function pause() { playing = false; setPlayIcon(); audio.pause(); $('caption').innerHTML = `<span class="hint">Gepauzeerd — klik gerust zelf rond in de drie schermen. Ze zijn echt en synchroniseren met elkaar.</span>`; }
+  $('play').onclick = () => (playing ? pause() : play());
+
+  async function reset() {
+    playing = false; audio.pause(); setPlayIcon(); unspot(); cursor.classList.remove('on'); callout();
+    $('end').classList.add('gone'); $('night').classList.remove('on'); $('mini').classList.remove('on'); $('clock').classList.remove('on');
+    $('loading').classList.remove('gone');
+    newRoom();
+    for (const n of ['maya', 'sam']) { $('w-' + n).classList.remove('gone'); $('f-' + n).src = 'about:blank'; }
+    $('f-hud').src = 'about:blank';
+    await loadFrame(frames.Hans, 'Hans');
+    $('loading').classList.add('gone');
+    current = -1; paintChapters();
+    $('caption').innerHTML = '<span class="hint">Druk op ▶ voor de rondleiding met stem, of klik op een hoofdstuk.</span>';
+  }
+  // Jumping rebuilds the room and replays earlier chapters quickly, so every chapter starts from a real state.
+  async function jumpTo(i) {
+    await reset();
+    if (i > 0) {
+      $('loading').textContent = 'Vooruitspoelen…'; $('loading').classList.remove('gone');
+      fast = true;
+      for (let c = 0; c < i; c++) for (const [, fn] of chapters[c].steps) { if (c === chapters.length - 1) break; try { await fn(); } catch (e) { console.warn(e); } }
+      fast = false; await busy; unspot(); $('night').classList.remove('on'); $('mini').classList.remove('on'); $('end').classList.add('gone');
+      $('loading').classList.add('gone'); $('loading').textContent = 'Drie schermen opstarten…';
+    }
+    startChapter(i); play();
+  }
+  $('startTour').onclick = () => { $('intro').classList.add('gone'); play(); };
+  $('explore').onclick = async () => {
+    $('intro').classList.add('gone'); fast = true;
+    await addTopic('Hans', T.friday); await join('Maya', [T.coffee, T.plant]); await join('Sam', [T.db, T.duck]);
+    fast = false; $('caption').innerHTML = '<span class="hint">Alle drie de schermen zijn echt. Start de stand-up bij Hans, geef de stok door, of stem op Maya’s smartphone.</span>';
+  };
+  $('replay').onclick = () => jumpTo(0);
+  reset();
+})();
+</script>
+</body>
+</html>

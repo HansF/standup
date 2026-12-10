@@ -1,0 +1,308 @@
+[
+  {
+    "text": "Geen",
+    "start": 0.11,
+    "end": 0.31,
+    "id": "w0"
+  },
+  {
+    "text": "account",
+    "start": 0.4,
+    "end": 1.02,
+    "id": "w1"
+  },
+  {
+    "text": "en",
+    "start": 1.02,
+    "end": 1.22,
+    "id": "w2"
+  },
+  {
+    "text": "geen",
+    "start": 1.22,
+    "end": 1.58,
+    "id": "w3"
+  },
+  {
+    "text": "backend.",
+    "start": 1.58,
+    "end": 2.56,
+    "id": "w4"
+  },
+  {
+    "text": "De",
+    "start": 2.64,
+    "end": 2.7,
+    "id": "w5"
+  },
+  {
+    "text": "kamerkode",
+    "start": 2.7,
+    "end": 3.34,
+    "id": "w6"
+  },
+  {
+    "text": "staat",
+    "start": 3.34,
+    "end": 3.72,
+    "id": "w7"
+  },
+  {
+    "text": "achter",
+    "start": 3.72,
+    "end": 4.15,
+    "id": "w8"
+  },
+  {
+    "text": "het",
+    "start": 4.16,
+    "end": 4.38,
+    "id": "w9"
+  },
+  {
+    "text": "hekje",
+    "start": 4.38,
+    "end": 4.73,
+    "id": "w10"
+  },
+  {
+    "text": "in",
+    "start": 4.73,
+    "end": 4.87,
+    "id": "w11"
+  },
+  {
+    "text": "de",
+    "start": 4.87,
+    "end": 5.01,
+    "id": "w12"
+  },
+  {
+    "text": "link,",
+    "start": 5.23,
+    "end": 5.36,
+    "id": "w13"
+  },
+  {
+    "text": "dus",
+    "start": 5.45,
+    "end": 5.57,
+    "id": "w14"
+  },
+  {
+    "text": "de",
+    "start": 5.61,
+    "end": 5.67,
+    "id": "w15"
+  },
+  {
+    "text": "webserver",
+    "start": 5.76,
+    "end": 6.48,
+    "id": "w16"
+  },
+  {
+    "text": "krijgt",
+    "start": 6.48,
+    "end": 6.95,
+    "id": "w17"
+  },
+  {
+    "text": "hem",
+    "start": 6.96,
+    "end": 7.2,
+    "id": "w18"
+  },
+  {
+    "text": "nooit",
+    "start": 7.2,
+    "end": 7.29,
+    "id": "w19"
+  },
+  {
+    "text": "te",
+    "start": 7.47,
+    "end": 7.76,
+    "id": "w20"
+  },
+  {
+    "text": "zien.",
+    "start": 8.01,
+    "end": 8.36,
+    "id": "w21"
+  },
+  {
+    "text": "Elke",
+    "start": 8.45,
+    "end": 8.67,
+    "id": "w22"
+  },
+  {
+    "text": "wijziging",
+    "start": 8.76,
+    "end": 9.64,
+    "id": "w23"
+  },
+  {
+    "text": "wordt",
+    "start": 9.69,
+    "end": 10.18,
+    "id": "w24"
+  },
+  {
+    "text": "met",
+    "start": 10.18,
+    "end": 10.29,
+    "id": "w25"
+  },
+  {
+    "text": "AES,",
+    "start": 10.29,
+    "end": 10.84,
+    "id": "w26"
+  },
+  {
+    "text": "250",
+    "start": 10.92,
+    "end": 11.86,
+    "id": "w27"
+  },
+  {
+    "text": "versleuteld",
+    "start": 11.89,
+    "end": 13.2,
+    "id": "w28"
+  },
+  {
+    "text": "voor",
+    "start": 13.49,
+    "end": 13.54,
+    "id": "w29"
+  },
+  {
+    "text": "ze",
+    "start": 13.54,
+    "end": 13.71,
+    "id": "w30"
+  },
+  {
+    "text": "een",
+    "start": 13.71,
+    "end": 13.9,
+    "id": "w31"
+  },
+  {
+    "text": "publieke",
+    "start": 13.98,
+    "end": 14.62,
+    "id": "w32"
+  },
+  {
+    "text": "Noster",
+    "start": 14.62,
+    "end": 15.12,
+    "id": "w33"
+  },
+  {
+    "text": "relay",
+    "start": 15.13,
+    "end": 15.55,
+    "id": "w34"
+  },
+  {
+    "text": "raakt.",
+    "start": 15.55,
+    "end": 16.1,
+    "id": "w35"
+  },
+  {
+    "text": "Of",
+    "start": 16.37,
+    "end": 16.46,
+    "id": "w36"
+  },
+  {
+    "text": "zet",
+    "start": 16.46,
+    "end": 16.72,
+    "id": "w37"
+  },
+  {
+    "text": "Noster",
+    "start": 16.72,
+    "end": 17.25,
+    "id": "w38"
+  },
+  {
+    "text": "uit,",
+    "start": 17.25,
+    "end": 17.7,
+    "id": "w39"
+  },
+  {
+    "text": "wissel",
+    "start": 17.76,
+    "end": 18.2,
+    "id": "w40"
+  },
+  {
+    "text": "een",
+    "start": 18.2,
+    "end": 18.575,
+    "id": "w41"
+  },
+  {
+    "text": "code",
+    "start": 18.575,
+    "end": 18.95,
+    "id": "w42"
+  },
+  {
+    "text": "uit",
+    "start": 18.95,
+    "end": 19.12,
+    "id": "w43"
+  },
+  {
+    "text": "en",
+    "start": 19.2,
+    "end": 19.26,
+    "id": "w44"
+  },
+  {
+    "text": "verbind",
+    "start": 19.26,
+    "end": 19.75,
+    "id": "w45"
+  },
+  {
+    "text": "rechtstreeks",
+    "start": 19.75,
+    "end": 20.54,
+    "id": "w46"
+  },
+  {
+    "text": "via",
+    "start": 20.6,
+    "end": 20.79,
+    "id": "w47"
+  },
+  {
+    "text": "je",
+    "start": 20.84,
+    "end": 20.95,
+    "id": "w48"
+  },
+  {
+    "text": "lokale",
+    "start": 20.95,
+    "end": 21.37,
+    "id": "w49"
+  },
+  {
+    "text": "netwerk.",
+    "start": 21.37,
+    "end": 22.15,
+    "id": "w50"
+  }
+]

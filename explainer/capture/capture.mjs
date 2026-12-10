@@ -42,11 +42,30 @@ await shot(sam, '07-live-sam-view');
 await hans.getByRole('button', { name: /Pass talking stick/ }).first().click(); await shot(hans, '08-passed-to-maya');
 await shot(maya, '08b-maya-holds');
 // Maya picks Sam's database topic
-await maya.getByText('Who named the database final_final_v3?').click(); await shot(maya, '09-sam-db-topic');
+await maya.getByText('Who named the database final_final_v3?').click({ force: true }); await shot(maya, '09-sam-db-topic');
 // it runs long
-for (const p of [hans, maya, sam]) await p.clock.fastForward('05:20');
+for (const p of [hans, maya, sam]) await p.clock.fastForward(320_000);
 await shot(hans, '10-running-long');
 await hans.getByRole('button', { name: /Vote to wrap up/ }).first().click(); await shot(hans, '11-vote-1');
 await maya.getByRole('button', { name: /Vote to wrap up/ }).first().click(); await shot(hans, '12-parked', { fullPage: true });
 console.log('--- after park ---\n' + (await hans.locator('body').innerText()).slice(0, 900));
+
+await hans.bringToFront();
+await hans.getByRole('button', { name: /Copy recap/ }).click(); await shot(hans, '15-recap-copied', { fullPage: true });
+console.log('RECAP:\n' + await hans.evaluate(() => navigator.clipboard.readText()));
+await hans.getByText('Video & screen sharing').click(); await hans.waitForTimeout(3000); await shot(hans, '16-video-on', { fullPage: true });
+await hans.getByText('Video & screen sharing').click(); await hans.waitForTimeout(800);
+await hans.getByRole('button', { name: /Connect peer/ }).click(); await shot(hans, '17-connect-peer');
+await hans.keyboard.press('Escape');
+await hans.getByText(/^Nostr$/).click(); await hans.waitForTimeout(1500); await shot(hans, '18-nostr-on', { fullPage: true });
+await hans.getByText(/^Nostr$/).click(); await hans.waitForTimeout(800);
+console.log(await hans.locator('footer, .app-footer').last().innerText().catch(()=>'nofooter'));
+// pop-out HUD (Document PiP can't open headless: render the same HUD route at its real size)
+await hans.close();
+const hud = await open('Hans', { url: 'http://localhost:5179/?popout=1#3zq2-cya5-m7cm', viewport: { width: 348, height: 640 } });
+await shot(hud, '13-popout-hud', { fullPage: true });
+// phone
+await sam.close();
+const phone = await open('Sam', { viewport: { width: 390, height: 844 } });
+await shot(phone, '14-phone');
 await b.close();

@@ -1,0 +1,6 @@
+capture/node_modules/
+capture/rec/
+.hyperframes/
+.thumbnails/
+.waveform-cache/
+renders/
